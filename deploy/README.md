@@ -30,7 +30,10 @@ bash deploy/deploy.sh --build-only   # 서버가 아직 없을 때 이미지만 
 
 ### 1. DNS
 
-Cloudflare → trypto.dev → DNS → A 레코드 생성: 이름 `@`, 값 `<IP>`, **프록시 꺼짐(회색 구름)**.
+Cloudflare → DNS → A 레코드 생성: 이름 `@`, 값 `<IP>`, **프록시 꺼짐(회색 구름)**. 아래 두 도메인에 똑같이 만든다.
+
+- `trypto.trade`: 대표 주소
+- `trypto.dev`: 옛 주소. 이미 설치된 모바일 앱이 이 주소로 접속하므로 없애지 않는다
 
 ### 2. 시계열 DB 시드 (D 드라이브 → 서버 볼륨)
 
@@ -73,6 +76,7 @@ bash deploy/deploy.sh
 DNS 전파 후(1 단계로부터 수 분) 서버에서:
 
 ```bash
+sudo certbot certonly --nginx -d trypto.trade
 sudo certbot certonly --nginx -d trypto.dev
 sudo cp /opt/trypto/deploy/nginx-trypto.conf /etc/nginx/conf.d/trypto.conf   # deploy.sh 가 올려둔 파일
 sudo rm -f /etc/nginx/sites-enabled/default
@@ -96,12 +100,13 @@ docker compose -f docker-compose.prod.yml up -d backend collector
 
 ### 7. 소셜 로그인 콘솔 등록 (아직 안 했다면)
 
-- 카카오: Web 플랫폼 도메인 `https://trypto.dev` + Redirect URI `https://trypto.dev/auth/kakao/callback` 추가
-- 구글: 승인된 리디렉션 URI `https://trypto.dev/auth/google/callback` + JS 원본 `https://trypto.dev` 추가, 동의 화면 게시 상태 "프로덕션"
+- 카카오: Web 플랫폼 도메인 `https://trypto.trade` + Redirect URI `https://trypto.trade/auth/kakao/callback` 추가
+- 구글: 승인된 리디렉션 URI `https://trypto.trade/auth/google/callback` + JS 원본 `https://trypto.trade` 추가, 동의 화면 게시 상태 "프로덕션"
 
 ### 8. 확인
 
-- `https://trypto.dev` 접속 → 시세 표시·소셜 로그인·주문까지 눈으로 확인
+- `https://trypto.trade` 접속 → 시세 표시·소셜 로그인·주문까지 눈으로 확인
+- `https://trypto.dev` 접속 → `trypto.trade` 로 넘어가는지, 모바일 앱이 그대로 되는지 확인
 - 그라파나: `ssh -i ~/.ssh/trypto_oracle -L 3000:localhost:3000 ubuntu@<IP>` 후 `http://localhost:3000`
 
 ---

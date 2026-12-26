@@ -33,7 +33,7 @@ terraform -chdir=terraform/prod apply
 
 ## apply 이후 절차
 
-1. 출력된 `app_public_ip` 를 Cloudflare 의 `trypto.dev` A 레코드로 등록한다 (프록시 꺼짐).
+1. 출력된 `app_public_ip` 를 Cloudflare 의 `trypto.trade` 와 `trypto.dev` A 레코드로 등록한다 (프록시 꺼짐).
 2. VM 에 접속해 데이터베이스를 만든다 (기존 컨테이너 MySQL 과 콜레이션을 맞춘다):
    ```
    mysql -h mysql.db.trypto.oraclevcn.com -u trypto -p
