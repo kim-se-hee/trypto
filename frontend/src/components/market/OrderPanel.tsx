@@ -237,8 +237,10 @@ export function OrderPanel({
     }
   }, [orderTargetIds]);
 
+  // 이어 받을 위치(cursor)는 상태에서 읽지 않고 인자로 받는다. 상태에서 읽으면 다음 쪽을 받을 때마다 이 함수가
+  // 새로 만들어지고, 이를 지켜보는 이펙트가 첫 쪽부터 다시 불러와 '더보기'로 늘어난 목록이 사라진다.
   const loadHistory = useCallback(
-    async (reset: boolean) => {
+    async (cursor?: number) => {
       if (!orderTargetIds) {
         setHistoryItems([]);
         setHistoryHasNext(false);
@@ -253,11 +255,11 @@ export function OrderPanel({
           walletId: orderTargetIds.walletId,
           exchangeCoinId: orderTargetIds.exchangeCoinId,
           status: historyStatus,
-          cursorOrderId: reset ? undefined : historyNextCursor ?? undefined,
+          cursorOrderId: cursor,
           size: 20,
         });
 
-        setHistoryItems((prev) => (reset ? data.content : [...prev, ...data.content]));
+        setHistoryItems((prev) => (cursor === undefined ? data.content : [...prev, ...data.content]));
         setHistoryNextCursor(data.nextCursor);
         setHistoryHasNext(data.hasNext);
       } catch (error) {
@@ -266,7 +268,7 @@ export function OrderPanel({
         setHistoryLoading(false);
       }
     },
-    [historyNextCursor, historyStatus, orderTargetIds],
+    [historyStatus, orderTargetIds],
   );
 
   useEffect(() => {
@@ -323,7 +325,7 @@ export function OrderPanel({
 
   useEffect(() => {
     if (activeTab !== "history" || historyFilter === null) return;
-    void loadHistory(true);
+    void loadHistory();
   }, [activeTab, historyFilter, orderTargetIds, loadHistory]);
 
   // 지정가 입력 편의를 위해 가격 칸을 현재가로 미리 채운다. 사용자가 만진 값은 시세 갱신으로 덮어쓰지 않는다.
@@ -493,7 +495,7 @@ export function OrderPanel({
 
       await Promise.all([
         loadAvailability(),
-        activeTab === "history" ? loadHistory(true) : Promise.resolve(),
+        activeTab === "history" ? loadHistory() : Promise.resolve(),
       ]);
     } catch (error) {
       setSubmitError(toReadableError(error));
@@ -684,7 +686,7 @@ export function OrderPanel({
                 <Button
                   variant="outline"
                   className="w-full"
-                  onClick={() => void loadHistory(false)}
+                  onClick={() => void loadHistory(historyNextCursor ?? undefined)}
                   disabled={historyLoading}
                 >
                   더보기
