@@ -15,6 +15,7 @@ import {
 import { isApiClientError } from "@/lib/api/types";
 import type { OrderTargetFailure, OrderTargetIds } from "@/lib/api/id-mapping";
 import type { UserEvent } from "@/lib/api/websocket";
+import { stepPrice, type PriceStep } from "@/lib/price-step";
 
 type OrderTab = "buy" | "sell" | "history";
 type OrderType = "limit" | "market";
@@ -38,6 +39,7 @@ interface OrderPanelProps {
   currentPrice: number;
   feeRate: number;
   minOrderAmount: number;
+  priceSteps: PriceStep[];
   orderTargetIds: OrderTargetIds | null;
   orderTargetFailure: OrderTargetFailure | null;
   orderFilledEvent: UserEvent | null;
@@ -153,6 +155,7 @@ export function OrderPanel({
   currentPrice,
   feeRate,
   minOrderAmount,
+  priceSteps,
   orderTargetIds,
   orderTargetFailure,
   orderFilledEvent,
@@ -368,10 +371,11 @@ export function OrderPanel({
     syncByPrice(parseNumber(value));
   };
 
-  const handleStepPrice = (delta: number) => {
-    priceTouched.current = true;
+  const handleStepPrice = (direction: 1 | -1) => {
     const base = parseNumber(price) || currentPrice;
-    const next = Math.max(0, base + delta);
+    if (base <= 0) return;
+    priceTouched.current = true;
+    const next = stepPrice(base, direction, priceSteps);
     setPrice(formatPrice(next));
     syncByPrice(next);
   };
@@ -747,14 +751,14 @@ export function OrderPanel({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => handleStepPrice(-1000)}
+                        onClick={() => handleStepPrice(-1)}
                         className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground"
                       >
                         -
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleStepPrice(1000)}
+                        onClick={() => handleStepPrice(1)}
                         className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground"
                       >
                         +

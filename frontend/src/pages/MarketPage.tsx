@@ -263,6 +263,7 @@ export function MarketPage() {
                   currentPrice={selectedCoin.currentPrice}
                   feeRate={exchange.feeRate}
                   minOrderAmount={exchange.minOrderAmount}
+                  priceSteps={exchange.priceSteps}
                   orderTargetIds={orderTargetIds}
                   orderTargetFailure={orderTargetFailure}
                   orderFilledEvent={orderFilledEvent}
