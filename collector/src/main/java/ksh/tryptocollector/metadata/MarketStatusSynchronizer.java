@@ -74,6 +74,7 @@ public class MarketStatusSynchronizer {
         }
         boolean changed = registerNewlyTrading(exchange, current, previous, currentMarkets);
         changed |= suspendNoLongerTrading(exchange, current, previous);
+        changed |= refreshChangedInfos(exchange, currentMarkets);
         if (changed) {
             marketMetadataRedisRepository.save(exchange, marketInfoCache.getMarketInfos(exchange));
         }
@@ -109,6 +110,22 @@ public class MarketStatusSynchronizer {
             marketInfoCache.remove(exchange, code);
             marketStatusPublisher.publish(MarketStatusChanged.suspended(exchange, info));
             log.info("{} 거래지원 종료 감지: {}", exchange, code);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private boolean refreshChangedInfos(Exchange exchange, Map<String, MarketInfo> markets) {
+        boolean changed = false;
+        for (Map.Entry<String, MarketInfo> market : markets.entrySet()) {
+            String code = market.getKey();
+            MarketInfo latest = market.getValue();
+            MarketInfo known = marketInfoCache.find(exchange, code).orElse(null);
+            if (known == null || known.equals(latest)) {
+                continue;
+            }
+            marketInfoCache.put(exchange, code, latest);
+            log.info("{} 마켓 정보 변경 감지: {} -> {}", exchange, known, latest);
             changed = true;
         }
         return changed;
