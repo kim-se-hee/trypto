@@ -11,7 +11,8 @@ public record ExchangeCoinResponse(
         String coinName,
         BigDecimal price,
         BigDecimal changeRate,
-        BigDecimal volume) {
+        BigDecimal volume,
+        BigDecimal tickSize) {
 
     public static ExchangeCoinResponse from(ExchangeCoinListResult result) {
         TickerSnapshot ticker = result.tickerSnapshot();
@@ -22,6 +23,7 @@ public record ExchangeCoinResponse(
                 result.coinName(),
                 ticker.price(),
                 ticker.changeRate(),
-                ticker.volume());
+                ticker.volume(),
+                result.tickSize());
     }
 }
