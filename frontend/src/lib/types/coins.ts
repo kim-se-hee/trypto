@@ -48,8 +48,9 @@ export function getCoinColor(symbol: string): string {
 
 // feeRate 는 서버 application.yml 의 거래소별 fee-rate 와 같은 값이어야 한다.
 // 다르면 매수 100% 버튼이 수수료 몫을 잘못 비워 주문이 잔고 부족으로 거절된다.
+// minOrderAmount 는 서버 OrderAmountPolicy 의 최소 주문 금액이다.
 export const EXCHANGES = [
-  { id: 1, key: "upbit", name: "업비트", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0005 },
-  { id: 2, key: "bithumb", name: "빗썸", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0025 },
-  { id: 3, key: "binance", name: "바이낸스", type: "CEX" as const, baseCurrency: "USDT", feeRate: 0.001 },
+  { id: 1, key: "upbit", name: "업비트", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0005, minOrderAmount: 5000 },
+  { id: 2, key: "bithumb", name: "빗썸", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0025, minOrderAmount: 5000 },
+  { id: 3, key: "binance", name: "바이낸스", type: "CEX" as const, baseCurrency: "USDT", feeRate: 0.001, minOrderAmount: 5 },
 ];

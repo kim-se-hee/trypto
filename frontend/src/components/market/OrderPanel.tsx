@@ -25,6 +25,7 @@ interface OrderPanelProps {
   coinName: string;
   currentPrice: number;
   feeRate: number;
+  minOrderAmount: number;
   orderTargetIds: OrderTargetIds | null;
   orderTargetFailure: OrderTargetFailure | null;
   orderFilledEvent: UserEvent | null;
@@ -64,6 +65,11 @@ function formatPrice(value: number) {
   return value.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
 }
 
+// 주문 총액·잔고 같은 금액의 자릿수. 원화는 1원이 가장 작은 단위지만 달러는 센트까지 의미가 있다.
+function amountDigits(baseCurrency: string) {
+  return baseCurrency === "KRW" ? 0 : 2;
+}
+
 // 잔고는 서버에서 소수 8자리 내림으로 관리된다. 수량을 반올림으로 만들면
 // 실잔고보다 큰 값이 제출되어 INSUFFICIENT_BALANCE 가 나므로 수량은 항상 내림한다.
 const QUANTITY_SCALE = 8;
@@ -88,9 +94,9 @@ function parseNumber(value: string) {
 // 매수 100%의 최대 주문 금액. 서버가 주문 금액 + 수수료를 잠그므로 수수료 몫을 미리 비워둔다.
 // KRW는 서버가 수수료를 정수 원으로 내림 절삭하므로 X + floor(X × 요율) ≤ 잔고인 최대 정수 X를 찾고,
 // USDT는 8자리 수수료 그대로라 잔고 / (1 + 요율) 내림으로 충분하다.
-function maxBuyAmount(available: number, feeRate: number, integerFee: boolean) {
-  let max = Math.floor(available / (1 + feeRate));
-  if (!integerFee) return max;
+function maxBuyAmount(available: number, feeRate: number, baseCurrency: string) {
+  let max = floorTo(available / (1 + feeRate), amountDigits(baseCurrency));
+  if (baseCurrency !== "KRW") return max;
   while (max + 1 + Math.floor((max + 1) * feeRate) <= available) {
     max += 1;
   }
@@ -132,6 +138,7 @@ export function OrderPanel({
   coinName,
   currentPrice,
   feeRate,
+  minOrderAmount,
   orderTargetIds,
   orderTargetFailure,
   orderFilledEvent,
@@ -164,6 +171,7 @@ export function OrderPanel({
 
   const tradeBase = isBuy ? availableBuy : availableSell;
   const unitLabel = isBuy ? baseCurrency : coinSymbol;
+  const amountScale = amountDigits(baseCurrency);
 
   const displayPrice = useMemo(() => {
     if (isMarket) return currentPrice;
@@ -277,7 +285,7 @@ export function OrderPanel({
 
     const nextQty = parseNumber(quantity);
     if (nextQty <= 0) return;
-    setAmount(formatNumber(nextQty * nextPrice));
+    setAmount(formatNumber(nextQty * nextPrice, amountScale));
   };
 
   const handlePriceChange = (value: string) => {
@@ -302,7 +310,7 @@ export function OrderPanel({
     const nextQty = parseNumber(value);
     if (nextQty <= 0) return;
 
-    setAmount(formatNumber(nextQty * displayPrice));
+    setAmount(formatNumber(nextQty * displayPrice, amountScale));
   };
 
   const handleAmountChange = (value: string) => {
@@ -323,9 +331,9 @@ export function OrderPanel({
       // 100%만 수수료 몫을 비워 최대 금액을 잡는다. 그 미만 비율은 수수료 이상의 여유가 남아 그대로 둔다.
       const nextAmount =
         ratio === 100
-          ? maxBuyAmount(availableBuy, feeRate, baseCurrency === "KRW")
-          : floorTo((availableBuy * ratio) / 100, 0);
-      setAmount(formatNumber(nextAmount));
+          ? maxBuyAmount(availableBuy, feeRate, baseCurrency)
+          : floorTo((availableBuy * ratio) / 100, amountScale);
+      setAmount(formatNumber(nextAmount, amountScale));
       if (orderType === "limit") {
         setQuantity(formatFloored(nextAmount / displayPrice, 6));
       }
@@ -336,7 +344,7 @@ export function OrderPanel({
     const nextQty = floorTo((availableSell * ratio) / 100, QUANTITY_SCALE);
     setQuantity(formatFloored(nextQty, QUANTITY_SCALE));
     if (orderType === "limit") {
-      setAmount(formatNumber(nextQty * displayPrice));
+      setAmount(formatNumber(nextQty * displayPrice, amountScale));
     }
   };
 
@@ -427,7 +435,7 @@ export function OrderPanel({
                 {coinSymbol} <span className="text-muted-foreground">/ {baseCurrency}</span>
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                {coinName} · {formatNumber(currentPrice)} {baseCurrency}
+                {coinName} · {formatPrice(currentPrice)} {baseCurrency}
               </p>
             </div>
           </div>
@@ -565,7 +573,7 @@ export function OrderPanel({
                         <div>
                           <p>금액</p>
                           <p className="font-mono text-xs font-semibold text-foreground">
-                            {formatNumber(item.orderAmount)} {baseCurrency}
+                            {formatNumber(item.orderAmount, amountScale)} {baseCurrency}
                           </p>
                         </div>
                       )}
@@ -636,7 +644,7 @@ export function OrderPanel({
               <div className="mt-5 flex items-center justify-between text-xs font-semibold text-muted-foreground">
                 <span>주문 가능</span>
                 <span className="font-mono text-sm text-foreground">
-                  {formatFloored(tradeBase, isBuy ? 0 : 6)} {unitLabel}
+                  {formatFloored(tradeBase, isBuy ? amountScale : 6)} {unitLabel}
                 </span>
               </div>
 
@@ -647,7 +655,7 @@ export function OrderPanel({
                   </label>
                   <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-border/70 bg-white px-3 py-2">
                     <Input
-                      value={isMarket ? formatNumber(currentPrice) : price}
+                      value={isMarket ? formatPrice(currentPrice) : price}
                       onChange={(event) => handlePriceChange(event.target.value)}
                       disabled={isMarket}
                       className="h-8 border-0 bg-transparent p-0 text-right text-sm font-semibold shadow-none focus-visible:ring-0"
@@ -714,7 +722,7 @@ export function OrderPanel({
 
               <div className="mt-4 flex items-center justify-between text-[11px] text-muted-foreground">
                 <span>수수료 {formatNumber(feeRate * 100, 2)}%</span>
-                <span>최소 주문 5,000 {baseCurrency}</span>
+                <span>최소 주문 {formatNumber(minOrderAmount)} {baseCurrency}</span>
               </div>
 
               {availabilityError && (
