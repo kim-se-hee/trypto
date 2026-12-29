@@ -28,11 +28,11 @@ WebSocket이 끊겨 갱신이 중단되면 30초 후 키가 만료되어 소비�
 
 ## 저장 · Redis 마켓 메타데이터
 
-거래소별 마켓 메타데이터를 Redis에 JSON 배열로 저장한다. api가 기동 시 조회하여 `coin`/`exchange_coin` 테이블을 초기화한다.
+거래소별 마켓 메타데이터를 Redis에 JSON 배열로 저장한다. api가 기동 시 조회하여 `coin`/`exchange_coin` 테이블을 초기화하고, 상장 코인 목록을 조회할 때 바이낸스 코인의 가격 단위를 읽는다.
 
 **설정값:** `@Value`로 `market-meta.redis-key-prefix`(기본 `"market-meta"`)를 주입한다.
 
-TTL 없음. 수집기 재기동 시 덮어쓰기. 
+TTL 없음. 수집기 재기동 시 덮어쓰고, 이후에는 [상장 상태 동기화](../market-status-sync.md)에서 달라진 것이 있을 때 덮어쓴다.
 
 > 키 포맷·값 스키마는 [docs/contracts/redis-marketdata.md](../../../docs/contracts/redis-marketdata.md) 의 *마켓 메타데이터* 절 참조.
 
