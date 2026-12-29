@@ -6,7 +6,7 @@ collector가 Redis에 적재하고 api가 읽는 마켓 데이터 계약. 정규
 |------|------|
 | 종류 | Redis |
 | 발행자 | `collector` — 외부 거래소 WebSocket/REST 수신 후 적재 |
-| 소비자 | `api` — `LivePriceQueryAdapter` (시세), 기동 시 `coin`/`exchange_coin` 시드 (메타데이터) |
+| 소비자 | `api` — `LivePriceQueryAdapter` (시세), `MarketMetaQueryAdapter` (메타데이터: 기동 시 `coin`/`exchange_coin` 시드, 상장 코인 목록 조회 시 가격 단위) |
 | Content-Type | JSON 문자열 |
 
 # 정규화 티커
@@ -63,7 +63,7 @@ NormalizedTicker JSON.
 
 # 마켓 메타데이터
 
-거래소별 거래 가능 마켓 목록. collector 기동 시 거래소 REST로 조회하여 적재하고, api 기동 시 읽어 `coin` / `exchange_coin` 테이블에 시드한다.
+거래소별 거래 가능 마켓 목록. collector 가 거래소 REST로 조회하여 적재한다. api 는 기동 시 읽어 `coin` / `exchange_coin` 테이블에 시드하고, 상장 코인 목록을 조회할 때마다 가격 단위(`tickSize`)를 읽는다.
 
 ## 키
 
@@ -81,7 +81,7 @@ market-meta:{exchange}
 |------|------|
 | `exchange` | `UPBIT` / `BITHUMB` / `BINANCE` |
 
-TTL 없음. collector 재기동 시 덮어쓰기.
+TTL 없음. collector 재기동 시 덮어쓰고, 이후에는 3분 주기 동기화에서 상장 코인이나 마켓 정보(가격 단위 등)가 달라졌을 때 덮어쓴다.
 
 ## 값
 
@@ -94,9 +94,18 @@ MarketInfo JSON 배열.
 ]
 ```
 
+바이낸스는 코인마다 가격 단위가 달라 `tickSize` 가 함께 실린다.
+
+```json
+[
+  {"base": "BTC", "quote": "USDT", "pair": "BTC/USDT", "displayName": "BTC", "tickSize": 0.01000000}
+]
+```
+
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `base` | String | 거래 대상 코인 심볼 |
 | `quote` | String | 기축통화 심볼 |
 | `pair` | String | `{base}/{quote}` 조합 |
 | `displayName` | String | 사용자 표시용 코인 이름 |
+| `tickSize` | Number | 주문 가격 단위 (quote 단위). 바이낸스만 싣는다. 업비트·빗썸이거나 거래소가 값을 주지 않은 코인이면 필드가 없다 |
