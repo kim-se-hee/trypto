@@ -359,7 +359,7 @@ private static final String[] PUBLIC_PATTERNS = {
 | 24 | GET | `/api/rankings/stats` | `GetRankingStatsRequest{period}` (query) | `RankingStatsResponse{totalParticipants, maxProfitRate, avgProfitRate}` | 불필요 | O |
 | 25 | GET | `/api/rankings/{userId}/portfolio` | `GetRankerPortfolioRequest{period}` (query) | `RankerPortfolioResponse` | 필요 | O |
 | 26 | GET | `/api/candles` | `FindCandlesRequest{exchange, coin, interval, limit(1~200)?, cursor?}` (query) | `List<CandleResponse{time, open, high, low, close}>` | 불필요 | O |
-| 27 | GET | `/api/exchanges/{exchangeId}/coins` | 없음 | `List<ExchangeCoinResponse{exchangeCoinId, coinId, coinSymbol, coinName, price, changeRate, volume}>` | 불필요 | O |
+| 27 | GET | `/api/exchanges/{exchangeId}/coins` | 없음 | `List<ExchangeCoinResponse{exchangeCoinId, coinId, coinSymbol, coinName, price, changeRate, volume, tickSize?}>` | 불필요 | O |
 
 **웹이 호출하지 않는 엔드포인트는 `DELETE /api/users/me` 하나뿐이다.** 서버에는 구현되어 있으며(`UserController.java:48-54`) 회원 탈퇴 + 전 세션 삭제 + 쿠키 만료를 수행한다. iOS 배포 시에는 반드시 붙여야 한다(R11).
 
@@ -540,7 +540,7 @@ private static final String[] PUBLIC_PATTERNS = {
 
 | 메서드 | 경로 | 인증 | 파라미터 | 응답 `data` |
 |---|---|---|---|---|
-| GET | `/api/exchanges/{exchangeId}/coins` | **불필요** | path `exchangeId: long` | `[{ exchangeCoinId, coinId, coinSymbol, coinName, price, changeRate, volume }]` |
+| GET | `/api/exchanges/{exchangeId}/coins` | **불필요** | path `exchangeId: long` | `[{ exchangeCoinId, coinId, coinSymbol, coinName, price, changeRate, volume, tickSize \| null }]` |
 | GET | `/api/candles` | **불필요** | `exchange`(필수), `coin`(필수), `interval`(필수), `limit?: 1~200 (기본 60)`, `cursor?` | `[{ time: Instant, open, high, low, close }]` |
 
 - `exchange` 는 거래소 **이름 문자열**이며 `UPBIT` / `BITHUMB` / `BINANCE` 다(`id` 가 아니다). 프론트는 `resolveCandleExchangeCode()` 로 `upbit → UPBIT` 매핑한다 (`candle-api.ts:71-79`).
@@ -1215,6 +1215,7 @@ websocket.ts:90-116
 | `currentPrice` | `price` |
 | `changeRate` | `changeRate` |
 | `volume` | `volume` |
+| `tickSize` | `tickSize` (바이낸스 코인만 값이 있고 나머지는 `null`) |
 | `tickedAt` | 없음 (WS 로 갱신된 코인만 값을 가짐) |
 
 조회 실패 시 빈 목록으로 대체한다. 로딩 중에는 **매번 새 배열을 만들지 않고 동일한 상수 빈 배열**을 반환하여 하위 계산의 불필요한 재실행을 막는다(`useExchangeCoins.ts:5-7`).
@@ -1224,7 +1225,7 @@ websocket.ts:90-116
 1. **키는 `symbol` 문자열이다.** 수신한 틱을 `Map<symbol, Ticker>` 에 누적한다(`:41`).
 2. **초기 목록이 기준이다.** 렌더 결과는 항상 `initialCoins` 를 순회하며 만든다. WS 로만 들어오고 목록에 없는 심볼은 **화면에 추가되지 않는다**(`:59-69`).
 3. **틱이 하나도 없으면 초기 목록을 그대로 반환한다**(`:57`).
-4. 매칭되는 틱이 있으면 다음 4개 필드만 덮어쓴다. `symbol`·`name` 은 유지한다.
+4. 매칭되는 틱이 있으면 다음 4개 필드만 덮어쓴다. `symbol`·`name`·`tickSize` 는 유지한다.
 
    | 덮어쓸 필드 | 틱의 필드 |
    |---|---|
@@ -2042,7 +2043,7 @@ loadPast():
   - 사용자가 가격 입력이나 스텝 버튼을 건드리면 표식이 올라가고, 그 뒤로는 시세가 갱신돼도 입력값을 덮어쓰지 않는다.
   - 전환 시점에 시세가 아직 없었다면(현재가 0) 칸을 비워 두고, **첫 시세가 도착할 때 한 번** 채운다.
   - 프리필된 값은 "사용자가 입력했다" 로 세지 않는다. 세면 화면을 열자마자 수량 미입력 오류가 뜬다.
-- **가격 스텝 버튼**: `-` / `+` 를 누르면 거래소의 **가격 단위로 한 칸씩** 움직인다(`lib/price-step.ts`). 업비트·빗썸은 가격 구간별 표를 쓰고(예: 100만 원 이상 1,000원, 100~5,000원 1원), 바이낸스는 아직 1,000 고정이다. 기준값은 현재 입력값이며, 비어 있으면 현재가를 기준으로 한다. 단위에 안 맞는 값은 누른 방향의 가장 가까운 단위 가격으로 맞춘다. 0 이하로는 내려가지 않는다.
+- **가격 스텝 버튼**: `-` / `+` 를 누르면 거래소의 **가격 단위로 한 칸씩** 움직인다(`lib/price-step.ts`). 업비트·빗썸은 가격 구간별 표를 쓰고(예: 100만 원 이상 1,000원, 100~5,000원 1원), 바이낸스는 코인 목록이 주는 그 코인의 `tickSize` 를 쓴다(예: BTC 0.01, PEPE 0.00000001). 바이낸스 코인인데 `tickSize` 가 없으면 두 버튼을 비활성화한다. 기준값은 현재 입력값이며, 비어 있으면 현재가를 기준으로 한다. 단위에 안 맞는 값은 누른 방향의 가장 가까운 단위 가격으로 맞춘다. 0 이하로는 내려가지 않는다.
 - **수량↔총액 연동**(지정가에서만, `:272-312`):
   - `displayPrice` = 시장가면 현재가, 지정가면 입력 가격(>0) 또는 현재가.
   - 수량 입력 → `총액 = 수량 × displayPrice` (0자리)
