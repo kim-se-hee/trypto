@@ -1111,7 +1111,7 @@ websocket.ts:90-116
 
 #### 3.2.1 `/topic/tickers.{exchangeId}` — 실시간 시세 (공개)
 
-`exchangeId` 는 정수이며 웹의 고정 목록은 다음과 같다(`frontend/src/lib/types/coins.ts:49-53`).
+`exchangeId` 는 정수이며 웹의 고정 목록은 다음과 같다(`frontend/src/lib/types/coins.ts:57-61`).
 
 | exchangeId | key | 이름 | 기준통화 | 수수료율 |
 |---|---|---|---|---|
@@ -1204,9 +1204,9 @@ websocket.ts:90-116
 
 #### 3.3.1 초기 정적 목록
 
-`GET /api/exchanges/{exchangeId}/coins` 로 상장 코인 목록을 받는다(`exchange-api.ts:13-15`). 응답 항목은 **조회 시점의 시세 스냅샷을 포함한다.**
+`GET /api/exchanges/{exchangeId}/coins` 로 상장 코인 목록을 받는다(`exchange-api.ts:15-17`). 응답 항목은 **조회 시점의 시세 스냅샷을 포함한다.**
 
-이를 화면 모델 `CoinData` 로 매핑한다(`useExchangeCoins.ts:26-32`, `lib/types/coins.ts:1-9`).
+이를 화면 모델 `CoinData` 로 매핑한다(`useExchangeCoins.ts:26-33`, `lib/types/coins.ts:3-13`).
 
 | CoinData 필드 | 출처 |
 |---|---|
@@ -1463,7 +1463,7 @@ STOMP `CONNECT` 프레임의 `login`/`passcode` 헤더나 `stompConnectHeaders` 
 
 #### 4.1.2 거래소 정의 (하드코딩)
 
-`frontend/src/lib/types/coins.ts:49-53`
+`frontend/src/lib/types/coins.ts:57-61`
 
 | id | key | name | baseCurrency |
 |---|---|---|---|
@@ -3281,7 +3281,7 @@ POST /api/rounds
 
 > **Flutter 지침**: 현재 화면에 보이는 결과를 그대로 재현한다. 경고 박스 텍스트 색은 `#1A1A2E`(onSurface), 테두리는 `#F0A030` 30%, 배경은 `#F0A030` 10%. (원 의도는 주황 글자였을 것으로 보이나 임의로 고치지 않는다.)
 
-#### 8.1.5 코인 심볼 고유 색 (`frontend/src/lib/types/coins.ts:11-47`)
+#### 8.1.5 코인 심볼 고유 색 (`frontend/src/lib/types/coins.ts:15-51`)
 
 `getCoinColor(symbol)` 은 아래 맵에서 조회하고, 미등록 심볼은 **`#8b949e`** 를 반환한다.
 
