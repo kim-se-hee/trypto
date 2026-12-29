@@ -18,6 +18,7 @@ import type { UserEvent } from "@/lib/api/websocket";
 
 type OrderTab = "buy" | "sell" | "history";
 type OrderType = "limit" | "market";
+type HistoryFilter = "filled" | "pending";
 
 /** 방금 넣은 주문의 결과 안내. 응답을 기다리는 사이 코인을 옮겨도 어긋나지 않게 주문 당시의 코인·통화를 담는다. */
 interface OrderNotice {
@@ -156,7 +157,15 @@ export function OrderPanel({
   onRequireLogin,
 }: OrderPanelProps) {
   const [activeTab, setActiveTab] = useState<OrderTab>("buy");
-  const [historyFilter, setHistoryFilter] = useState<"filled" | "pending">("filled");
+  // 어느 주문 대상에서 고른 필터인지 함께 담는다. 코인을 옮기면 저절로 '아직 안 정함'(null)으로 돌아간다.
+  // 주문 대상이 없으면(비로그인 등) 물어볼 내역도 없으므로 체결로 둔다.
+  const [historyChoice, setHistoryChoice] = useState<{
+    target: OrderTargetIds | null;
+    filter: HistoryFilter;
+  } | null>(null);
+  const defaultHistoryFilter = orderTargetIds ? null : "filled";
+  const historyFilter =
+    historyChoice?.target === orderTargetIds ? historyChoice.filter : defaultHistoryFilter;
   const [historyItems, setHistoryItems] = useState<OrderHistoryItem[]>([]);
   const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
   const [historyHasNext, setHistoryHasNext] = useState(false);
@@ -191,7 +200,17 @@ export function OrderPanel({
     return parsed > 0 ? parsed : currentPrice;
   }, [isMarket, price, currentPrice]);
 
-  const historyStatus: OrderStatus = historyFilter === "filled" ? "FILLED" : "PENDING";
+  const historyStatus: OrderStatus = historyFilter === "pending" ? "PENDING" : "FILLED";
+  const isHistoryLoading = historyLoading || historyFilter === null;
+
+  const chooseHistoryFilter = (filter: HistoryFilter) =>
+    setHistoryChoice({ target: orderTargetIds, filter });
+
+  const openTab = (tab: OrderTab) => {
+    // 거래내역은 열 때마다 무엇부터 보여줄지 다시 정한다.
+    if (tab === "history") setHistoryChoice(null);
+    setActiveTab(tab);
+  };
 
   const loadAvailability = useCallback(async () => {
     if (!orderTargetIds) {
@@ -272,8 +291,36 @@ export function OrderPanel({
     );
   }, [orderFilledEvent]);
 
+  // 기다리는 주문이 있으면 미체결부터, 없으면 체결부터 보여준다. 방금 넣은 지정가 주문을 거래내역에서
+  // 바로 찾을 수 있어야 한다.
   useEffect(() => {
-    if (activeTab !== "history") return;
+    if (activeTab !== "history" || historyFilter !== null || !orderTargetIds) return;
+
+    setHistoryItems([]);
+    setHistoryHasNext(false);
+    setHistoryNextCursor(null);
+
+    let cancelled = false;
+    void listOrderHistory({
+      walletId: orderTargetIds.walletId,
+      exchangeCoinId: orderTargetIds.exchangeCoinId,
+      status: "PENDING",
+      size: 1,
+    })
+      .then(({ content }) => content.length > 0)
+      // 확인에 실패하면 체결부터 연다. 목록 조회까지 실패하면 그쪽에서 오류를 알린다.
+      .catch(() => false)
+      .then((hasPending) => {
+        if (cancelled) return;
+        setHistoryChoice({ target: orderTargetIds, filter: hasPending ? "pending" : "filled" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, historyFilter, orderTargetIds]);
+
+  useEffect(() => {
+    if (activeTab !== "history" || historyFilter === null) return;
     void loadHistory(true);
   }, [activeTab, historyFilter, orderTargetIds, loadHistory]);
 
@@ -501,7 +548,7 @@ export function OrderPanel({
               {ORDER_TABS.map((tab) => (
                 <button
                   key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => openTab(tab.key)}
                   className={cn(
                     "rounded-xl px-2 py-2 text-xs font-semibold transition-all",
                     activeTab === tab.key
@@ -519,7 +566,7 @@ export function OrderPanel({
             <div className="mt-6 space-y-3">
               <div className="flex items-center gap-2 rounded-xl bg-secondary/60 p-1 text-xs font-semibold text-muted-foreground">
                 <button
-                  onClick={() => setHistoryFilter("filled")}
+                  onClick={() => chooseHistoryFilter("filled")}
                   className={cn(
                     "flex-1 rounded-lg px-3 py-1.5 transition-all",
                     historyFilter === "filled"
@@ -530,7 +577,7 @@ export function OrderPanel({
                   체결
                 </button>
                 <button
-                  onClick={() => setHistoryFilter("pending")}
+                  onClick={() => chooseHistoryFilter("pending")}
                   className={cn(
                     "flex-1 rounded-lg px-3 py-1.5 transition-all",
                     historyFilter === "pending"
@@ -614,19 +661,19 @@ export function OrderPanel({
                 );
               })}
 
-              {historyLoading && (
+              {isHistoryLoading && (
                 <div className="rounded-xl border border-dashed border-border/70 bg-secondary/30 px-4 py-3 text-center text-sm text-muted-foreground">
                   거래 내역을 불러오는 중입니다...
                 </div>
               )}
 
-              {!historyLoading && historyItems.length === 0 && (
+              {!isHistoryLoading && historyItems.length === 0 && (
                 <div className="rounded-xl border border-dashed border-border/70 bg-secondary/30 px-4 py-6 text-center text-sm text-muted-foreground">
                   {needsLogin
                     ? "로그인하면 내 거래 내역이 여기에 쌓입니다."
-                    : historyFilter === "filled"
-                      ? "체결 내역이 없습니다."
-                      : "미체결 주문이 없습니다."}
+                    : historyFilter === "pending"
+                      ? "미체결 주문이 없습니다."
+                      : "체결 내역이 없습니다."}
                 </div>
               )}
 
@@ -790,7 +837,7 @@ export function OrderPanel({
                       <button
                         type="button"
                         onClick={() => {
-                          setHistoryFilter("pending");
+                          chooseHistoryFilter("pending");
                           setActiveTab("history");
                         }}
                         className="mt-2 font-semibold text-foreground underline underline-offset-2"
