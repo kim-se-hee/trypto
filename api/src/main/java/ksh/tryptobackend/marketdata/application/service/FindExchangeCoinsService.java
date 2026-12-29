@@ -8,9 +8,12 @@ import ksh.tryptobackend.marketdata.application.port.in.dto.result.ExchangeCoinL
 import ksh.tryptobackend.marketdata.application.port.out.CoinQueryPort;
 import ksh.tryptobackend.marketdata.application.port.out.ExchangeCoinQueryPort;
 import ksh.tryptobackend.marketdata.application.port.out.ExchangeQueryPort;
+import ksh.tryptobackend.marketdata.application.port.out.MarketMetaQueryPort;
 import ksh.tryptobackend.marketdata.application.port.out.TickerSnapshotQueryPort;
+import ksh.tryptobackend.marketdata.domain.model.Exchange;
 import ksh.tryptobackend.marketdata.domain.model.ExchangeCoins;
 import ksh.tryptobackend.marketdata.domain.vo.CoinSymbols;
+import ksh.tryptobackend.marketdata.domain.vo.TickSizes;
 import ksh.tryptobackend.marketdata.domain.vo.TickerSnapshots;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,23 +27,29 @@ public class FindExchangeCoinsService implements FindExchangeCoinsUseCase {
     private final ExchangeCoinQueryPort exchangeCoinQueryPort;
     private final CoinQueryPort coinQueryPort;
     private final TickerSnapshotQueryPort tickerSnapshotQueryPort;
+    private final MarketMetaQueryPort marketMetaQueryPort;
 
     @Override
     @Transactional(readOnly = true)
     public List<ExchangeCoinListResult> findByExchangeId(Long exchangeId) {
-        if (!exchangeQueryPort.existsById(exchangeId)) {
-            throw new CustomException(ErrorCode.EXCHANGE_NOT_FOUND);
-        }
+        Exchange exchange = exchangeQueryPort
+                .findExchangeDetailById(exchangeId)
+                .orElseThrow(() -> new CustomException(ErrorCode.EXCHANGE_NOT_FOUND));
         ExchangeCoins exchangeCoins =
                 exchangeCoinQueryPort.findByExchangeId(exchangeId).onlyTrading();
         CoinSymbols coinSymbols = coinQueryPort.findSymbolsByIds(exchangeCoins.coinIds());
         TickerSnapshots tickerSnapshots =
                 tickerSnapshotQueryPort.findByExchangeCoinIds(exchangeCoins.exchangeCoinIds());
+        TickSizes tickSizes = marketMetaQueryPort.findTickSizesByExchangeName(exchange.getName());
         return exchangeCoins.values().stream()
-                .map(exchangeCoin -> ExchangeCoinListResult.of(
-                        exchangeCoin,
-                        coinSymbols.getSymbol(exchangeCoin.coinId()),
-                        tickerSnapshots.getSnapshot(exchangeCoin.exchangeCoinId())))
+                .map(exchangeCoin -> {
+                    String coinSymbol = coinSymbols.getSymbol(exchangeCoin.coinId());
+                    return ExchangeCoinListResult.of(
+                            exchangeCoin,
+                            coinSymbol,
+                            tickerSnapshots.getSnapshot(exchangeCoin.exchangeCoinId()),
+                            tickSizes.findBySymbol(coinSymbol).orElse(null));
+                })
                 .toList();
     }
 }
