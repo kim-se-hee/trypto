@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trypto/core/constants/exchanges.dart';
+import 'package:trypto/core/constants/price_step.dart';
 import 'package:trypto/features/market/market_controller.dart';
 import 'package:trypto/features/market/order_form.dart';
 import 'package:trypto/features/market/order_target.dart';
@@ -34,6 +35,7 @@ void main() {
       name: '업비트',
       baseCurrency: 'KRW',
       feeRate: 0.0005,
+      priceSteps: PriceSteps.upbit,
       candleCode: 'UPBIT',
     ),
     symbol: 'BTC',
@@ -242,13 +244,30 @@ void main() {
       expect(form.quantity, Decimal.zero);
     });
 
-    test('가격이 비어 있으면 스텝 버튼의 기준값은 현재가이고 0 아래로 내려가지 않는다', () {
+    test('가격이 비어 있으면 스텝 버튼의 기준값은 현재가다', () {
       final context = ctx(price: '500');
       final up = OrderForm.empty(side: Side.buy).stepPrice(1, context);
       final down = OrderForm.empty(side: Side.buy).stepPrice(-1, context);
 
-      expect(up.price, dec('1500'));
-      expect(down.price, Decimal.zero);
+      expect(up.price, dec('501'));
+      expect(down.price, dec('499'));
+    });
+
+    test('스텝 버튼의 폭은 거래소마다 다르고 총액이 따라온다', () {
+      final onUpbit = OrderForm.empty(side: Side.buy)
+          .withPrice(dec('50'), ctx())
+          .withQuantity(dec('1000'), ctx())
+          .stepPrice(1, ctx());
+      final bithumb = ctx(exchange: ExchangeIds.byId(ExchangeIds.bithumb)!);
+      final onBithumb = OrderForm.empty(side: Side.buy)
+          .withPrice(dec('50'), bithumb)
+          .withQuantity(dec('1000'), bithumb)
+          .stepPrice(1, bithumb);
+
+      expect(onUpbit.price, dec('50.1'));
+      expect(onUpbit.total, dec('50100'));
+      expect(onBithumb.price, dec('50.01'));
+      expect(onBithumb.total, dec('50010'));
     });
   });
 
