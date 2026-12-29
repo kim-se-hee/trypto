@@ -112,6 +112,7 @@ class _PortfolioPageState extends ConsumerState<PortfolioPage> {
               name: '${wallet.exchangeId}',
               baseCurrency: '',
               feeRate: 0,
+              priceSteps: const [],
               candleCode: '',
             ),
     ];

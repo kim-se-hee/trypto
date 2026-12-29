@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../../core/constants/exchanges.dart';
+import '../../core/constants/price_step.dart';
 import '../../core/format/formatters.dart';
 import '../../core/json/decimal_x.dart';
 import '../../models/enums.dart';
@@ -12,9 +13,6 @@ const int kQuantityScale = 6;
 
 /// 서버 잔고 자릿수. 전량 매도가 실잔고와 정확히 일치하도록 제출 시에만 쓴다.
 const int kBalanceScale = 8;
-
-/// 가격 스텝 버튼의 증감폭(§4.4.3).
-final Decimal kPriceStep = Decimal.fromInt(1000);
 
 /// 비율 버튼(§4.4.3).
 const List<int> kOrderRatios = [10, 25, 50, 100];
@@ -185,11 +183,13 @@ class OrderForm {
     );
   }
 
-  /// 기준값은 현재 입력값이며, 비어 있으면 현재가다. 0 미만으로 내려가지 않는다(§4.4.3).
+  /// 기준값은 현재 입력값이며, 비어 있으면 현재가다. 폭은 거래소의 가격 단위를 따른다(§4.4.3).
   OrderForm stepPrice(int direction, OrderContext ctx) {
     final base = price > Decimal.zero ? price : ctx.currentPrice;
-    final next = base + kPriceStep * Decimal.fromInt(direction);
-    return withPrice(next < Decimal.zero ? Decimal.zero : next, ctx);
+    return withPrice(
+      PriceSteps.move(base, direction, ctx.exchange.priceSteps),
+      ctx,
+    );
   }
 
   /// 매수는 총액을, 매도는 수량을 채운다(§4.4.3).

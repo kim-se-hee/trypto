@@ -1,3 +1,5 @@
+import { BITHUMB_PRICE_STEPS, UPBIT_PRICE_STEPS } from "@/lib/price-step";
+
 export interface CoinData {
   symbol: string;
   name: string;
@@ -49,8 +51,9 @@ export function getCoinColor(symbol: string): string {
 // feeRate 는 서버 application.yml 의 거래소별 fee-rate 와 같은 값이어야 한다.
 // 다르면 매수 100% 버튼이 수수료 몫을 잘못 비워 주문이 잔고 부족으로 거절된다.
 // minOrderAmount 는 서버 OrderAmountPolicy 의 최소 주문 금액이다.
+// 바이낸스의 가격 단위는 코인마다 달라 표로 둘 수 없다. 서버에서 받기 전까지는 1,000 으로 둔다.
 export const EXCHANGES = [
-  { id: 1, key: "upbit", name: "업비트", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0005, minOrderAmount: 5000 },
-  { id: 2, key: "bithumb", name: "빗썸", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0025, minOrderAmount: 5000 },
-  { id: 3, key: "binance", name: "바이낸스", type: "CEX" as const, baseCurrency: "USDT", feeRate: 0.001, minOrderAmount: 5 },
+  { id: 1, key: "upbit", name: "업비트", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0005, minOrderAmount: 5000, priceSteps: UPBIT_PRICE_STEPS },
+  { id: 2, key: "bithumb", name: "빗썸", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0025, minOrderAmount: 5000, priceSteps: BITHUMB_PRICE_STEPS },
+  { id: 3, key: "binance", name: "바이낸스", type: "CEX" as const, baseCurrency: "USDT", feeRate: 0.001, minOrderAmount: 5, priceSteps: [{ from: 0, step: 1_000 }] },
 ];

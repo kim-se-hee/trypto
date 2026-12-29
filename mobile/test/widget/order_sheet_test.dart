@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:trypto/app.dart';
 import 'package:trypto/core/api/api_client.dart';
 import 'package:trypto/core/auth/session_store.dart';
@@ -233,6 +234,51 @@ void main() {
     );
     // 프리필된 가격을 '손댄 것' 으로 세면 열자마자 붉은 문구가 뜬다.
     expect(inSheet(find.text('주문 수량을 입력해 주세요.')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('1원 미만 코인도 가격 버튼이 거래소 단위로 한 칸씩 움직인다', (tester) async {
+    adapter.onGet(
+      '/api/exchanges/1/coins',
+      (server) => server.reply(200, envelope([coin(1, 'BTT', '비트토렌트', 0.01)])),
+    );
+    for (final side in ['BUY', 'SELL']) {
+      adapter.onGet(
+        '/api/orders/available',
+        (server) =>
+            server.reply(200, envelope({'available': 1000.0, 'currentPrice': 0.01})),
+        queryParameters: {'walletId': 100, 'exchangeCoinId': 1, 'side': side},
+      );
+    }
+    adapter.onGet(
+      '/api/candles',
+      (server) => server.reply(200, envelope(<Object>[])),
+      queryParameters: {
+        'exchange': 'UPBIT',
+        'coin': 'BTT',
+        'interval': '1d',
+        'limit': 90,
+      },
+    );
+    stubHistory('FILLED', []);
+    await openDetail(tester);
+    await openSheet(tester, '매수');
+
+    String? price() => tester
+        .widget<TextField>(inSheet(find.byType(TextField)).at(0))
+        .controller
+        ?.text;
+    Future<void> press(IconData icon) async {
+      await tester.tap(inSheet(find.byIcon(icon)));
+      await tester.pumpAndSettle();
+    }
+
+    expect(price(), '0.01');
+    await press(LucideIcons.minus);
+    expect(price(), '0.00999');
+    await press(LucideIcons.plus);
+    await press(LucideIcons.plus);
+    expect(price(), '0.0101');
     expect(tester.takeException(), isNull);
   });
 

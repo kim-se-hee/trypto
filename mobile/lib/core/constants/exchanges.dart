@@ -1,4 +1,5 @@
 import 'order_policy.dart';
+import 'price_step.dart';
 
 /// 거래소 상수의 단일 출처(사양서 R7).
 ///
@@ -12,6 +13,7 @@ class Exchange {
     required this.name,
     required this.baseCurrency,
     required this.feeRate,
+    required this.priceSteps,
     required this.candleCode,
     this.candleTzOffsetMinutes = 0,
   });
@@ -26,6 +28,9 @@ class Exchange {
 
   /// 서버 `exchange_market.fee_rate`. 표시용 예상 수수료는 `주문총액 × feeRate` 다.
   final double feeRate;
+
+  /// 지정가 `-`/`+` 버튼의 가격 단위 표.
+  final List<PriceStep> priceSteps;
 
   /// 캔들 API 만 id 가 아니라 대문자 코드를 받는다.
   final String candleCode;
@@ -54,6 +59,7 @@ class ExchangeIds {
       name: '업비트',
       baseCurrency: 'KRW',
       feeRate: 0.0005,
+      priceSteps: PriceSteps.upbit,
       candleCode: 'UPBIT',
       candleTzOffsetMinutes: 0,
     ),
@@ -63,6 +69,7 @@ class ExchangeIds {
       name: '빗썸',
       baseCurrency: 'KRW',
       feeRate: 0.0025,
+      priceSteps: PriceSteps.bithumb,
       candleCode: 'BITHUMB',
       candleTzOffsetMinutes: 9 * 60,
     ),
@@ -72,6 +79,7 @@ class ExchangeIds {
       name: '바이낸스',
       baseCurrency: 'USDT',
       feeRate: 0.001,
+      priceSteps: PriceSteps.binance,
       candleCode: 'BINANCE',
       candleTzOffsetMinutes: 0,
     ),
