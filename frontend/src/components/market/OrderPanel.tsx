@@ -265,13 +265,18 @@ export function OrderPanel({
   const currentPriceRef = useRef(currentPrice);
   currentPriceRef.current = currentPrice;
 
-  useEffect(() => {
+  // 입력을 처음 상태로 돌린다. 가격은 비워 두지 않고 지금 시세로 다시 채워 바로 이어서 주문할 수 있게 한다.
+  const resetInputs = useCallback(() => {
     priceTouched.current = false;
     setPrice(currentPriceRef.current > 0 ? formatPrice(currentPriceRef.current) : "");
     setQuantity("");
     setAmount("");
     setSubmitError("");
-  }, [coinSymbol, orderTargetIds, activeTab]);
+  }, []);
+
+  useEffect(() => {
+    resetInputs();
+  }, [coinSymbol, orderTargetIds, activeTab, resetInputs]);
 
   // 코인 전환 시점에 시세가 아직 없었다면 첫 시세 도착 때 한 번 채운다.
   useEffect(() => {
@@ -405,9 +410,7 @@ export function OrderPanel({
         price: orderType === "limit" ? parsedPrice : isMarketBuy ? parsedAmount : undefined,
       });
 
-      setPrice("");
-      setQuantity("");
-      setAmount("");
+      resetInputs();
 
       await Promise.all([
         loadAvailability(),
@@ -747,12 +750,7 @@ export function OrderPanel({
                   <Button
                     variant="outline"
                     className="h-11 rounded-xl text-sm font-semibold"
-                    onClick={() => {
-                      setPrice("");
-                      setQuantity("");
-                      setAmount("");
-                      setSubmitError("");
-                    }}
+                    onClick={resetInputs}
                   >
                     초기화
                   </Button>
