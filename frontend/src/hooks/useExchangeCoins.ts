@@ -29,6 +29,7 @@ export function useExchangeCoins(exchangeId: number): { coins: CoinData[]; loadi
             currentPrice: item.price,
             changeRate: item.changeRate,
             volume: item.volume,
+            tickSize: item.tickSize,
           })),
         });
       })
