@@ -19,6 +19,7 @@ class ExchangeCoin {
     required this.price,
     required this.changeRate,
     required this.volume,
+    this.tickSize,
   });
 
   factory ExchangeCoin.fromJson(Map<String, dynamic> json) =>
@@ -35,4 +36,8 @@ class ExchangeCoin {
   final double changeRate;
 
   final double volume;
+
+  /// 주문 가격 단위. 코인마다 단위가 다른 바이낸스만 값이 있고, 업비트·빗썸은 거래소의 가격 단위
+  /// 표를 쓴다.
+  final double? tickSize;
 }

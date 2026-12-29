@@ -26,9 +26,13 @@ class OrderContext {
     required this.currentPrice,
     required this.availableBuy,
     required this.availableSell,
+    this.tickSize,
   });
 
   final Exchange exchange;
+
+  /// 이 코인만의 가격 단위(바이낸스). 없으면 거래소의 가격 단위 표를 쓴다.
+  final double? tickSize;
 
   final Decimal currentPrice;
 
@@ -39,6 +43,12 @@ class OrderContext {
   final Decimal availableSell;
 
   String get baseCurrency => exchange.baseCurrency;
+
+  /// 비어 있으면 가격 단위를 모르는 코인이라 `-`/`+` 버튼을 쓸 수 없다.
+  List<PriceStep> get priceSteps => switch (tickSize) {
+    final size? => [PriceStep(0, size)],
+    null => exchange.priceSteps,
+  };
 
   /// KRW 는 정수, USDT 는 소수 2자리다. 웹은 통화와 무관하게 0자리로 뭉갠다.
   int get amountScale => baseCurrency == 'USDT' ? 2 : 0;
@@ -183,13 +193,10 @@ class OrderForm {
     );
   }
 
-  /// 기준값은 현재 입력값이며, 비어 있으면 현재가다. 폭은 거래소의 가격 단위를 따른다(§4.4.3).
+  /// 기준값은 현재 입력값이며, 비어 있으면 현재가다. 폭은 [OrderContext.priceSteps] 를 따른다(§4.4.3).
   OrderForm stepPrice(int direction, OrderContext ctx) {
     final base = price > Decimal.zero ? price : ctx.currentPrice;
-    return withPrice(
-      PriceSteps.move(base, direction, ctx.exchange.priceSteps),
-      ctx,
-    );
+    return withPrice(PriceSteps.move(base, direction, ctx.priceSteps), ctx);
   }
 
   /// 매수는 총액을, 매도는 수량을 채운다(§4.4.3).
