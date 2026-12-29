@@ -126,8 +126,8 @@ public class CandleBackfillService {
                         .map(MarketInfo::base)
                         .toList();
             case BINANCE ->
-                binanceRestClient.fetchTradingUsdtTickers().stream()
-                        .map(ticker -> ticker.symbol().replace("USDT", ""))
+                binanceRestClient.fetchTradingUsdtMarkets().stream()
+                        .map(market -> market.toMarketInfo().base())
                         .toList();
         };
     }

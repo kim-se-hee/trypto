@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import ksh.tryptocollector.distribute.rabbitmq.MarketStatusPublisher;
 import ksh.tryptocollector.ha.LeaderElection;
+import ksh.tryptocollector.ingest.binance.BinanceMarket;
 import ksh.tryptocollector.ingest.binance.BinanceRestClient;
-import ksh.tryptocollector.ingest.binance.BinanceTickerResponse;
 import ksh.tryptocollector.ingest.bithumb.BithumbRestClient;
 import ksh.tryptocollector.ingest.upbit.UpbitRestClient;
 import ksh.tryptocollector.model.Exchange;
@@ -26,7 +26,6 @@ import org.springframework.stereotype.Component;
 public class MarketStatusSynchronizer {
 
     private static final String DOMESTIC_MARKET_PREFIX = "KRW-";
-    private static final String BINANCE_QUOTE = "USDT";
 
     private final LeaderElection leaderElection;
     private final MarketInfoCache marketInfoCache;
@@ -133,9 +132,8 @@ public class MarketStatusSynchronizer {
 
     private Map<String, MarketInfo> binanceTradingMarkets() {
         Map<String, MarketInfo> markets = new HashMap<>();
-        for (BinanceTickerResponse ticker : binanceRestClient.fetchTradingUsdtTickers()) {
-            String base = ticker.symbol().replace(BINANCE_QUOTE, "");
-            markets.put(ticker.symbol(), new MarketInfo(base, BINANCE_QUOTE, base + "/" + BINANCE_QUOTE, base));
+        for (BinanceMarket market : binanceRestClient.fetchTradingUsdtMarkets()) {
+            markets.put(market.symbol(), market.toMarketInfo());
         }
         return markets;
     }

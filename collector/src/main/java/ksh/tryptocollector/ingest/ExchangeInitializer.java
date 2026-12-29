@@ -159,19 +159,18 @@ public class ExchangeInitializer {
     }
 
     private void loadBinanceMetadata() {
-        var tickers = binanceRestClient.fetchTradingUsdtTickers();
-        for (var ticker : tickers) {
-            String base = ticker.symbol().replace("USDT", "");
-            MarketInfo info = new MarketInfo(base, "USDT", base + "/USDT", base);
-            marketInfoCache.put(Exchange.BINANCE, ticker.symbol(), info);
+        for (var market : binanceRestClient.fetchTradingUsdtMarkets()) {
+            MarketInfo info = market.toMarketInfo();
+            marketInfoCache.put(Exchange.BINANCE, market.symbol(), info);
 
+            var ticker = market.ticker();
             BigDecimal changeRate = new BigDecimal(ticker.priceChangePercent())
                     .divide(BigDecimal.valueOf(100), CHANGE_RATE_SCALE, RoundingMode.HALF_UP);
             NormalizedTicker normalized = new NormalizedTicker(
                     Exchange.BINANCE.name(),
-                    base,
-                    "USDT",
-                    base,
+                    info.base(),
+                    info.quote(),
+                    info.displayName(),
                     new BigDecimal(ticker.lastPrice()),
                     changeRate,
                     new BigDecimal(ticker.quoteVolume()),
