@@ -6,6 +6,8 @@ ORG="${DOCKER_INFLUXDB_INIT_ORG}"
 BUCKET="${DOCKER_INFLUXDB_INIT_BUCKET}"
 
 # ticker_raw → candle_1m (매 1분, raw tick price를 OHLC로 집계)
+# range 는 집계 간격과 똑같이 잡는다. 더 길게 잡으면 앞 구간의 꼬리가 잘린 윈도우로 집계돼
+# 정각이 아닌 시각(예: 12:00:55)의 캔들로 한 번 더 저장된다. 아래 1시간봉도 같은 이유로 여유를 두지 않는다.
 influx task create \
   --org "$ORG" \
   --token "$INFLUX_TOKEN" \
@@ -13,7 +15,7 @@ influx task create \
 option task = {name: "aggregate_candle_1m", every: 1m, offset: 10s}
 
 data = from(bucket: "ticker")
-  |> range(start: -1m5s)
+  |> range(start: -1m)
   |> filter(fn: (r) => r._measurement == "ticker_raw" and r._field == "price")
 
 o = data
@@ -122,7 +124,7 @@ FLUX
 # 1분·5분·1시간봉은 KST(UTC+9)와 UTC 경계가 겹쳐 시간대 분리가 필요 없다(전 거래소 한 태스크).
 #            task_name                every  offset  range_start  source       measurement   window_offset
 create_ohlc_task "aggregate_candle_5m"   "5m"   "30s"  "-5m30s"     "candle_1m"  "candle_5m"
-create_ohlc_task "aggregate_candle_1h"   "1h"   "1m"   "-1h5m"      "candle_1m"  "candle_1h"
+create_ohlc_task "aggregate_candle_1h"   "1h"   "1m"   "-1h"        "candle_1m"  "candle_1h"
 
 # 4시간·일·주·월봉은 경계가 시간대에 따라 갈린다. 업비트·바이낸스(UTC 자정=09시 KST)와
 # 빗썸(00:00 KST=UTC 15시)을 별도 태스크로 나눈다. 나머지 = UTC, 빗썸 = Asia/Seoul.
