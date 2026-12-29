@@ -45,6 +45,7 @@ symbol: "BTCUSDT"
 → quote: "USDT"
 → pair: "BTC/USDT"
 → displayName: "BTC"    (바이낸스는 한글명 없음, base 심볼 사용)
+→ tickSize: 0.01        (exchangeInfo 의 PRICE_FILTER.tickSize)
 → 캐시 키: "BINANCE:BTCUSDT"
 ```
 
@@ -54,7 +55,7 @@ symbol: "BTCUSDT"
 
 - **URL:** `GET https://api.binance.com/api/v3/exchangeInfo`
 - **인증:** 불필요 (공개 마켓 데이터)
-- **용도:** 심볼별 거래 상태(`status`)를 제공한다. `ticker/24hr`에는 상태가 없어, 거래중 마켓만 선별할 때 이 응답과 합쳐 쓴다. → [상장 상태 동기화](../market-status-sync.md)
+- **용도:** 심볼별 거래 상태(`status`)와 가격 단위(`tickSize`)를 제공한다. `ticker/24hr`에는 둘 다 없어, 거래중 마켓만 선별하고 가격 단위를 붙일 때 이 응답과 합쳐 쓴다. → [상장 상태 동기화](../market-status-sync.md)
 - **필터:** `?symbolStatus=TRADING`로 거래중 심볼만 받을 수 있다.
 
 **응답 예시 (`symbols` 배열의 단일 항목, 사용 필드만):**
@@ -63,13 +64,18 @@ symbol: "BTCUSDT"
 {
   "symbol": "BTCUSDT",
   "status": "TRADING",
-  "baseAsset": "BTC",
-  "quoteAsset": "USDT"
+  "filters": [
+    {
+      "filterType": "PRICE_FILTER",
+      "tickSize": "0.01000000"
+    }
+  ]
 }
 ```
 
 - `status`: `TRADING`(정상 거래) / `HALT`·`BREAK`(거래 정지) 등. `TRADING`만 거래중으로 본다.
 - 심볼이 이 응답에서 아예 사라지면 상장 폐지로 본다.
+- `filters`: 심볼별 주문 규칙 목록. `filterType` 이 `PRICE_FILTER` 인 항목의 `tickSize` 가 주문 가격 단위다. 코인마다 다르고(BTC `0.01`, PEPE `0.00000001`) 바이낸스가 바꾸기도 한다. 항목이 없거나 `0` 이면 가격 단위를 모르는 것으로 보고 비워 둔다.
 
 ### 초기 스냅샷
 

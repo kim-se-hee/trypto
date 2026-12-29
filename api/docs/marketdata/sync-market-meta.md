@@ -20,8 +20,10 @@ H2 인메모리 DB이므로 매 기동 시 빈 테이블에 INSERT한다.
 값: [{"base":"BTC","quote":"KRW","displayName":"비트코인"}, ...]
 
 키: market-meta:BINANCE
-값: [{"base":"BTC","quote":"USDT","displayName":"BTC"}, ...]
+값: [{"base":"BTC","quote":"USDT","displayName":"BTC","tickSize":0.01}, ...]
 ```
+
+`tickSize`(가격 단위)는 테이블에 저장하지 않는다. [거래소 상장 코인 조회](find-exchange-coins/index.md)가 Redis 에서 바로 읽는다.
 
 # application.yml 거래소 설정
 

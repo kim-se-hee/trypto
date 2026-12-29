@@ -15,6 +15,7 @@
 | 데이터 | 소스 | 갱신 주기 |
 |--------|------|----------|
 | exchangeCoinId, coinId, symbol, name | REST API (정적) | 앱 로딩 시 1회, 캐싱 |
+| tickSize (바이낸스 코인의 주문 가격 단위) | REST API (정적) | 앱 로딩 시 1회, 캐싱 |
 | currentPrice, changeRate | WebSocket 티커 | 실시간 |
 | quoteTurnover (24H 거래대금) | WebSocket 티커 | 실시간 |
 
@@ -22,7 +23,9 @@
 
 `GET /api/exchanges/{exchangeId}/coins` → 거래소 상장 코인 목록
 
-- 응답: `[{exchangeCoinId, coinId, coinSymbol, coinName}, ...]`
+- 응답: `[{exchangeCoinId, coinId, coinSymbol, coinName, price, changeRate, volume, tickSize}, ...]`
+- `price`·`changeRate`·`volume` 은 조회 시점의 시세이며, 이후 값은 실시간 티커로 갱신한다
+- `tickSize` 는 주문 화면의 가격 올리기·내리기 버튼이 움직이는 폭이다. 바이낸스 코인만 값이 있고 업비트·빗썸은 `null` 이다
 - 상세: [find-exchange-coins.md](../marketdata/find-exchange-coins/index.md) (별도 브랜치에서 구현)
 
 ## 실시간 티커

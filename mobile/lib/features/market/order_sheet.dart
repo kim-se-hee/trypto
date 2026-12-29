@@ -128,6 +128,7 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
 
   OrderContext get _ctx => OrderContext(
     exchange: widget.target.exchange,
+    tickSize: widget.entry.coin.tickSize,
     currentPrice: _currentPrice,
     availableBuy: _availableBuy,
     availableSell: _availableSell,
@@ -177,6 +178,11 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
       _sync(_quantityInput, _quantityText(next.quantity));
     }
     if (edited != OrderField.total) _sync(_totalInput, _amountText(next.total));
+  }
+
+  void _stepPrice(int direction, OrderContext ctx) {
+    _priceTouched = true;
+    _apply(_form.stepPrice(direction, ctx));
   }
 
   void _sync(TextEditingController controller, String text) {
@@ -427,6 +433,8 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   }
 
   Widget _priceField(OrderContext ctx) {
+    final canStep = ctx.priceSteps.isNotEmpty;
+
     // 시장가는 가격 칸이 현재가로 고정되고 비활성이다(사양서 §4.4.2).
     if (!_form.priceEditable) {
       return _FixedPriceField(
@@ -451,18 +459,12 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
         children: [
           IconButton.outlined(
             icon: const Icon(LucideIcons.minus, size: 14),
-            onPressed: () {
-              _priceTouched = true;
-              _apply(_form.stepPrice(-1, ctx));
-            },
+            onPressed: canStep ? () => _stepPrice(-1, ctx) : null,
           ),
           const SizedBox(width: TryptoSpacing.xs),
           IconButton.outlined(
             icon: const Icon(LucideIcons.plus, size: 14),
-            onPressed: () {
-              _priceTouched = true;
-              _apply(_form.stepPrice(1, ctx));
-            },
+            onPressed: canStep ? () => _stepPrice(1, ctx) : null,
           ),
         ],
       ),

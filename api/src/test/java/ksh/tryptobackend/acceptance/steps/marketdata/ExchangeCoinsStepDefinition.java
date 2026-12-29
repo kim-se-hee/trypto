@@ -1,19 +1,28 @@
 package ksh.tryptobackend.acceptance.steps.marketdata;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.math.BigDecimal;
+import java.util.List;
 import ksh.tryptobackend.acceptance.testclient.CommonApiClient;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 public class ExchangeCoinsStepDefinition {
 
     private final CommonApiClient apiClient;
     private final JdbcTemplate jdbcTemplate;
+    private final StringRedisTemplate redisTemplate;
 
-    public ExchangeCoinsStepDefinition(CommonApiClient apiClient, JdbcTemplate jdbcTemplate) {
+    public ExchangeCoinsStepDefinition(
+            CommonApiClient apiClient, JdbcTemplate jdbcTemplate, StringRedisTemplate redisTemplate) {
         this.apiClient = apiClient;
         this.jdbcTemplate = jdbcTemplate;
+        this.redisTemplate = redisTemplate;
     }
 
     @Given("거래소 코인 조회 테스트 데이터가 준비되어 있다")
@@ -21,6 +30,16 @@ public class ExchangeCoinsStepDefinition {
         insertCoins();
         insertExchanges();
         insertExchangeCoins();
+    }
+
+    @Given("바이낸스에 가격 단위가 {string}인 BTC와 가격 단위를 모르는 ETH가 상장되어 있다")
+    public void 바이낸스에_가격_단위가_인_BTC와_가격_단위를_모르는_ETH가_상장되어_있다(String tickSize) {
+        jdbcTemplate.execute("INSERT INTO exchange_coin (exchange_coin_id, exchange_id, coin_id,"
+                + " display_name, status) VALUES (20, 3, 2, 'BTC', 'TRADING'), (21, 3, 3, 'ETH', 'TRADING')");
+        redisTemplate.opsForValue().set("market-meta:BINANCE", """
+                        [{"base":"BTC","quote":"USDT","pair":"BTC/USDT","displayName":"BTC","tickSize":%s},
+                         {"base":"ETH","quote":"USDT","pair":"ETH/USDT","displayName":"ETH"}]
+                        """.formatted(tickSize));
     }
 
     @When("거래소 {long}의 상장 코인 목록을 조회한다")
@@ -77,6 +96,29 @@ public class ExchangeCoinsStepDefinition {
                 .expectBody()
                 .jsonPath("$.data[1].coinSymbol")
                 .isEqualTo(coinSymbol);
+    }
+
+    @Then("상장 코인 {string}의 tickSize는 {bigdecimal}이다")
+    public void 상장_코인의_tickSize는_이다(String coinSymbol, BigDecimal tickSize) {
+        apiClient
+                .getLastResponse()
+                .expectBody()
+                .jsonPath("$.data[?(@.coinSymbol=='" + coinSymbol + "')].tickSize")
+                .value(
+                        new ParameterizedTypeReference<List<Number>>() {},
+                        sizes -> assertThat(sizes)
+                                .singleElement()
+                                .satisfies(size -> assertThat(new BigDecimal(size.toString()))
+                                        .isEqualByComparingTo(tickSize)));
+    }
+
+    @Then("상장 코인 {string}의 tickSize는 비어 있다")
+    public void 상장_코인의_tickSize는_비어_있다(String coinSymbol) {
+        apiClient
+                .getLastResponse()
+                .expectBody()
+                .jsonPath("$.data[?(@.coinSymbol=='" + coinSymbol + "' && @.tickSize == null)]")
+                .exists();
     }
 
     private void insertCoins() {

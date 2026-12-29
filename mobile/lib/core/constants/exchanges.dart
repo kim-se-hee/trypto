@@ -29,7 +29,8 @@ class Exchange {
   /// 서버 `exchange_market.fee_rate`. 표시용 예상 수수료는 `주문총액 × feeRate` 다.
   final double feeRate;
 
-  /// 지정가 `-`/`+` 버튼의 가격 단위 표.
+  /// 지정가 `-`/`+` 버튼의 가격 단위 표. 바이낸스는 코인마다 단위가 달라 비워 두고, 코인 목록의
+  /// `tickSize` 를 쓴다.
   final List<PriceStep> priceSteps;
 
   /// 캔들 API 만 id 가 아니라 대문자 코드를 받는다.
@@ -79,7 +80,7 @@ class ExchangeIds {
       name: '바이낸스',
       baseCurrency: 'USDT',
       feeRate: 0.001,
-      priceSteps: PriceSteps.binance,
+      priceSteps: [],
       candleCode: 'BINANCE',
       candleTzOffsetMinutes: 0,
     ),

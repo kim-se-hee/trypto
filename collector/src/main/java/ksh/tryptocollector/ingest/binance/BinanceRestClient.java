@@ -2,7 +2,8 @@ package ksh.tryptocollector.ingest.binance;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import ksh.tryptocollector.model.Candle;
 import ksh.tryptocollector.model.Exchange;
@@ -43,27 +44,14 @@ public class BinanceRestClient {
                 .toList();
     }
 
-    public List<BinanceTickerResponse> fetchTradingUsdtTickers() {
-        Set<String> tradingSymbols = fetchTradingSymbols();
+    public List<BinanceMarket> fetchTradingUsdtMarkets() {
+        Map<String, BinanceExchangeInfoResponse.Symbol> tradingSymbols = fetchTradingSymbols();
         return fetchUsdtTickers().stream()
-                .filter(r -> tradingSymbols.contains(r.symbol()))
+                .filter(ticker -> tradingSymbols.containsKey(ticker.symbol()))
+                .map(ticker -> new BinanceMarket(
+                        ticker,
+                        tradingSymbols.get(ticker.symbol()).findTickSize().orElse(null)))
                 .toList();
-    }
-
-    public Set<String> fetchTradingSymbols() {
-        BinanceExchangeInfoResponse response = restClient
-                .get()
-                .uri(exchangeInfoUrl + "?symbolStatus=" + TRADING_STATUS)
-                .retrieve()
-                .body(BinanceExchangeInfoResponse.class);
-        if (response == null || response.symbols() == null) {
-            return Set.of();
-        }
-        return response.symbols().stream()
-                .filter(s -> TRADING_STATUS.equals(s.status()))
-                .filter(s -> s.symbol().endsWith(QUOTE_SUFFIX))
-                .map(BinanceExchangeInfoResponse.Symbol::symbol)
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     public List<Candle> fetchCandles(String interval, String base, Long endTimeMs, int limit) {
@@ -81,5 +69,20 @@ public class BinanceRestClient {
                 .map(r -> new Candle(
                         Exchange.BINANCE.name(), symbol, r.openTime(), r.open(), r.high(), r.low(), r.close()))
                 .toList();
+    }
+
+    private Map<String, BinanceExchangeInfoResponse.Symbol> fetchTradingSymbols() {
+        BinanceExchangeInfoResponse response = restClient
+                .get()
+                .uri(exchangeInfoUrl + "?symbolStatus=" + TRADING_STATUS)
+                .retrieve()
+                .body(BinanceExchangeInfoResponse.class);
+        if (response == null || response.symbols() == null) {
+            return Map.of();
+        }
+        return response.symbols().stream()
+                .filter(s -> TRADING_STATUS.equals(s.status()))
+                .filter(s -> s.symbol().endsWith(QUOTE_SUFFIX))
+                .collect(Collectors.toUnmodifiableMap(BinanceExchangeInfoResponse.Symbol::symbol, Function.identity()));
     }
 }

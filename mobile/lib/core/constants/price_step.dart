@@ -43,9 +43,6 @@ class PriceSteps {
     PriceStep(0, 0.0001),
   ];
 
-  /// 바이낸스의 가격 단위는 코인마다 달라 표로 둘 수 없다. 서버에서 받기 전까지는 1,000 으로 둔다.
-  static const List<PriceStep> binance = [PriceStep(0, 1000)];
-
   /// 가격을 거래소 단위로 한 칸 올리거나(`direction` 1) 내린다(-1). 단위에 안 맞는 가격은 그
   /// 방향으로 가장 가까운 단위 가격에 맞춘다. 더 내리면 0 이 되는 가장 낮은 가격에서는 그대로 둔다.
   static Decimal move(Decimal price, int direction, List<PriceStep> steps) {

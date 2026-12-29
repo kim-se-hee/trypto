@@ -752,14 +752,16 @@ export function OrderPanel({
                       <button
                         type="button"
                         onClick={() => handleStepPrice(-1)}
-                        className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground"
+                        disabled={priceSteps.length === 0}
+                        className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                       >
                         -
                       </button>
                       <button
                         type="button"
                         onClick={() => handleStepPrice(1)}
-                        className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground"
+                        disabled={priceSteps.length === 0}
+                        className="h-7 w-7 rounded-full border border-border/60 text-sm text-muted-foreground transition hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                       >
                         +
                       </button>

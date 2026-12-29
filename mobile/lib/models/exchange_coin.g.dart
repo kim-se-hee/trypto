@@ -14,4 +14,5 @@ ExchangeCoin _$ExchangeCoinFromJson(Map<String, dynamic> json) => ExchangeCoin(
   price: (json['price'] as num).toDouble(),
   changeRate: (json['changeRate'] as num).toDouble(),
   volume: (json['volume'] as num).toDouble(),
+  tickSize: (json['tickSize'] as num?)?.toDouble(),
 );
