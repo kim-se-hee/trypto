@@ -47,7 +47,9 @@ export function MarketPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
-  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  // 고른 코인을 어느 거래소에서 골랐는지와 함께 담는다. 거래소가 바뀌면 이전 선택은 저절로 무효가 된다.
+  const [selection, setSelection] = useState<{ exchangeKey: string; symbol: string } | null>(null);
+  const selectedSymbol = selection?.exchangeKey === exchange.key ? selection.symbol : null;
 
   // 정적 API로 코인 목록 조회
   const { coins: staticCoins, loading } = useExchangeCoins(exchange.id);
@@ -122,17 +124,23 @@ export function MarketPage() {
     comparator,
   });
 
-  // 아무것도 고르지 않았으면 목록 맨 위 코인의 차트를 보여준다. 다만 검색으로 좁혀진 목록을 따라가면
-  // 글자를 칠 때마다 차트가 바뀌므로, 걸러내기 전 전체 목록을 같은 기준으로 세워 그 첫 코인을 쓴다.
-  const topCoin = useMemo(() => {
-    if (!sortKey) return coins[0];
-    return [...coins].sort(comparator(sortKey, sortDir))[0];
-  }, [coins, sortKey, sortDir, comparator]);
+  // 아직 고른 코인이 없으면 지금 목록 맨 위 코인을 한 번만 골라 고정한다. 순위가 바뀔 때마다 맨 위를
+  // 따라가면 주문을 넣던 코인이 도중에 다른 코인으로 바뀌고 입력한 값도 지워진다.
+  // 검색으로 좁혀진 목록이 아니라 걸러내기 전 전체 목록을 화면과 같은 기준으로 세워 고른다.
+  if (selectedSymbol === null && coins.length > 0) {
+    const topCoin = sortKey ? [...coins].sort(comparator(sortKey, sortDir))[0] : coins[0];
+    setSelection({ exchangeKey: exchange.key, symbol: topCoin.symbol });
+  }
 
-  const selectedCoin = useMemo(() => {
-    const fromSelection = coins.find((coin) => coin.symbol === selectedSymbol);
-    return fromSelection ?? topCoin;
-  }, [coins, selectedSymbol, topCoin]);
+  const selectedCoin = useMemo(
+    () => coins.find((coin) => coin.symbol === selectedSymbol),
+    [coins, selectedSymbol],
+  );
+
+  const handleCoinSelect = useCallback(
+    (symbol: string) => setSelection({ exchangeKey: exchange.key, symbol }),
+    [exchange.key],
+  );
 
   // 해석 결과에 어느 코인의 것인지를 함께 담는다. 그래야 다른 코인으로 옮긴 직후
   // 아직 해석이 끝나지 않은 사이에 이전 코인의 주문 대상이 그대로 쓰이는 일이 없다.
@@ -164,7 +172,7 @@ export function MarketPage() {
     setSearchParams({ exchange: key });
     setSearchQuery("");
     setFilter("all");
-    setSelectedSymbol(null);
+    setSelection(null);
   };
 
   const exchangeTabItems = EXCHANGES.map((e) => ({
@@ -232,8 +240,8 @@ export function MarketPage() {
                 sortKey={sortKey}
                 sortDir={sortDir}
                 onSort={handleSort}
-                selectedSymbol={selectedCoin?.symbol ?? null}
-                onSelect={setSelectedSymbol}
+                selectedSymbol={selectedSymbol}
+                onSelect={handleCoinSelect}
                 toolbar={<CoinSearchInput value={searchQuery} onChange={setSearchQuery} />}
               />
             </div>
