@@ -86,9 +86,11 @@ function amountDigits(baseCurrency: string) {
 // 실잔고보다 큰 값이 제출되어 INSUFFICIENT_BALANCE 가 나므로 수량은 항상 내림한다.
 const QUANTITY_SCALE = 8;
 
+// 10의 거듭제곱을 곱해 내림하면 0.0003 이 0.00029999 로, 1.13 이 1.12 로 깎인다. 실수 곱셈의 오차 때문이다.
+// 가까운 값으로 맞춘 뒤 원래보다 커졌을 때만 한 눈금 내린다.
 function floorTo(value: number, digits: number) {
-  const factor = 10 ** digits;
-  return Math.floor(value * factor) / factor;
+  const rounded = Number(value.toFixed(digits));
+  return rounded > value ? Number((rounded - 10 ** -digits).toFixed(digits)) : rounded;
 }
 
 function formatFloored(value: number, digits: number) {
@@ -411,7 +413,8 @@ export function OrderPanel({
     }
 
     // 전량 매도가 실잔고와 정확히 일치하도록 표시 자릿수(6)가 아닌 잔고 자릿수(8)로 내림해 제출한다.
-    const nextQty = floorTo((availableSell * ratio) / 100, QUANTITY_SCALE);
+    // 비율을 먼저 나눠야 100%가 정확히 1이 된다. 잔고에 100을 곱했다 나누면 0.0007 이 0.00069999 로 줄어든다.
+    const nextQty = floorTo(availableSell * (ratio / 100), QUANTITY_SCALE);
     setQuantity(formatFloored(nextQty, QUANTITY_SCALE));
     if (orderType === "limit") {
       setAmount(formatNumber(nextQty * displayPrice, amountScale));
