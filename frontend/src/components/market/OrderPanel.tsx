@@ -19,6 +19,17 @@ import type { UserEvent } from "@/lib/api/websocket";
 type OrderTab = "buy" | "sell" | "history";
 type OrderType = "limit" | "market";
 
+/** 방금 넣은 주문의 결과 안내. 응답을 기다리는 사이 코인을 옮겨도 어긋나지 않게 주문 당시의 코인·통화를 담는다. */
+interface OrderNotice {
+  orderId: number;
+  side: OrderSide;
+  isFilled: boolean;
+  quantity: number;
+  price: number;
+  coinSymbol: string;
+  baseCurrency: string;
+}
+
 interface OrderPanelProps {
   baseCurrency: string;
   coinSymbol: string;
@@ -162,6 +173,7 @@ export function OrderPanel({
   const [amount, setAmount] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderNotice, setOrderNotice] = useState<OrderNotice | null>(null);
 
   const isBuy = activeTab === "buy";
   const isTradeTab = activeTab === "buy" || activeTab === "sell";
@@ -253,6 +265,11 @@ export function OrderPanel({
     // 체결된 주문은 미체결 목록에서 빠져야 한다. 서버는 재조회 시 status 필터로 제외하지만
     // 미체결 탭을 열어둔 채 체결되면 재조회가 없으므로 이벤트의 orderId 로 직접 제거한다.
     setHistoryItems((prev) => prev.filter((item) => item.orderId !== orderId));
+
+    // '등록되었습니다' 안내가 떠 있는 동안 그 주문이 체결되면 안내도 체결로 바꾼다.
+    setOrderNotice((prev) =>
+      prev?.orderId === orderId ? { ...prev, isFilled: true, price: filledPrice } : prev,
+    );
   }, [orderFilledEvent]);
 
   useEffect(() => {
@@ -276,6 +293,7 @@ export function OrderPanel({
 
   useEffect(() => {
     resetInputs();
+    setOrderNotice(null);
   }, [coinSymbol, orderTargetIds, activeTab, resetInputs]);
 
   // 코인 전환 시점에 시세가 아직 없었다면 첫 시세 도착 때 한 번 채운다.
@@ -369,6 +387,8 @@ export function OrderPanel({
   }
 
   async function handleSubmitOrder() {
+    setOrderNotice(null);
+
     if (!orderTargetIds) {
       setSubmitError("선택한 거래소/코인의 주문 매핑이 없습니다.");
       return;
@@ -400,7 +420,7 @@ export function OrderPanel({
     setSubmitError("");
 
     try {
-      await placeOrder({
+      const result = await placeOrder({
         clientOrderId: toClientOrderId(),
         walletId: orderTargetIds.walletId,
         exchangeCoinId: orderTargetIds.exchangeCoinId,
@@ -411,6 +431,15 @@ export function OrderPanel({
       });
 
       resetInputs();
+      setOrderNotice({
+        orderId: result.orderId,
+        side,
+        isFilled: result.status === "FILLED",
+        quantity: result.quantity,
+        price: result.filledPrice ?? result.price ?? 0,
+        coinSymbol,
+        baseCurrency,
+      });
 
       await Promise.all([
         loadAvailability(),
@@ -736,6 +765,43 @@ export function OrderPanel({
                 <p className="mt-2 text-xs font-medium text-destructive">{submitError}</p>
               )}
 
+              {orderNotice && (
+                <div
+                  role="status"
+                  className={cn(
+                    "mt-4 rounded-xl border px-3 py-3 text-xs",
+                    orderNotice.isFilled
+                      ? "border-positive/30 bg-positive/10"
+                      : "border-primary/30 bg-primary/10",
+                  )}
+                >
+                  <p className="font-semibold text-foreground">
+                    {orderNotice.side === "BUY" ? "매수" : "매도"} 주문이{" "}
+                    {orderNotice.isFilled ? "체결되었습니다." : "등록되었습니다."}
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {formatFloored(orderNotice.quantity, QUANTITY_SCALE)} {orderNotice.coinSymbol} ·{" "}
+                    {orderNotice.isFilled ? "체결가" : "지정가"} {formatPrice(orderNotice.price)}{" "}
+                    {orderNotice.baseCurrency}
+                  </p>
+                  {!orderNotice.isFilled && (
+                    <>
+                      <p className="mt-1 text-muted-foreground">시세가 지정가에 닿으면 체결됩니다.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistoryFilter("pending");
+                          setActiveTab("history");
+                        }}
+                        className="mt-2 font-semibold text-foreground underline underline-offset-2"
+                      >
+                        미체결 주문 보기
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* 로그인 전에는 초기화·주문 버튼을 내지 않는다. 눌러도 되지 않는 버튼을 늘어놓는 대신
                   지금 할 수 있는 한 가지만 남긴다 */}
               {needsLogin ? (
@@ -750,7 +816,10 @@ export function OrderPanel({
                   <Button
                     variant="outline"
                     className="h-11 rounded-xl text-sm font-semibold"
-                    onClick={resetInputs}
+                    onClick={() => {
+                      resetInputs();
+                      setOrderNotice(null);
+                    }}
                   >
                     초기화
                   </Button>
