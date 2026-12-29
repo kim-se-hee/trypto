@@ -21,8 +21,10 @@ void main() {
     String price = '100000000',
     String buy = '10000000',
     String sell = '2',
+    double? tickSize,
   }) => OrderContext(
     exchange: exchange ?? upbit,
+    tickSize: tickSize,
     currentPrice: dec(price),
     availableBuy: dec(buy),
     availableSell: dec(sell),
@@ -268,6 +270,29 @@ void main() {
       expect(onUpbit.total, dec('50100'));
       expect(onBithumb.price, dec('50.01'));
       expect(onBithumb.total, dec('50010'));
+    });
+
+    test('코인이 가격 단위를 들고 오면 스텝 버튼이 그 단위로 움직인다', () {
+      final binance = ExchangeIds.byId(ExchangeIds.binance)!;
+      final btc = ctx(exchange: binance, price: '87654.32', tickSize: 0.01);
+      final pepe = ctx(exchange: binance, price: '0.00001234', tickSize: 1e-8);
+
+      expect(
+        OrderForm.empty(side: Side.buy).stepPrice(1, btc).price,
+        dec('87654.33'),
+      );
+      expect(
+        OrderForm.empty(side: Side.buy).stepPrice(-1, pepe).price,
+        dec('0.00001233'),
+      );
+    });
+
+    test('바이낸스 코인의 가격 단위를 모르면 단위 표가 비어 있다', () {
+      final binance = ExchangeIds.byId(ExchangeIds.binance)!;
+
+      expect(ctx(exchange: binance).priceSteps, isEmpty);
+      expect(ctx(exchange: binance, tickSize: 0.01).priceSteps, hasLength(1));
+      expect(ctx().priceSteps, isNotEmpty);
     });
   });
 

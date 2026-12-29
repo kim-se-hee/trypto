@@ -34,16 +34,22 @@ void main() {
     'data': data,
   };
 
-  Map<String, dynamic> coin(int id, String symbol, String name, double price) =>
-      {
-        'exchangeCoinId': id,
-        'coinId': id,
-        'coinSymbol': symbol,
-        'coinName': name,
-        'price': price,
-        'changeRate': 0.01,
-        'volume': 1e11,
-      };
+  Map<String, dynamic> coin(
+    int id,
+    String symbol,
+    String name,
+    double price, {
+    double? tickSize,
+  }) => {
+    'exchangeCoinId': id,
+    'coinId': id,
+    'coinSymbol': symbol,
+    'coinName': name,
+    'price': price,
+    'changeRate': 0.01,
+    'volume': 1e11,
+    'tickSize': tickSize,
+  };
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -91,6 +97,7 @@ void main() {
             'rules': <Object>[],
             'wallets': [
               {'walletId': 100, 'exchangeId': 1},
+              {'walletId': 300, 'exchangeId': 3},
             ],
           }),
         ),
@@ -165,7 +172,11 @@ void main() {
       );
   });
 
-  void stubHistory(String status, List<Map<String, dynamic>> content) {
+  void stubHistory(
+    String status,
+    List<Map<String, dynamic>> content, {
+    int walletId = 100,
+  }) {
     adapter.onGet(
       '/api/orders',
       (server) => server.reply(
@@ -173,7 +184,7 @@ void main() {
         envelope({'content': content, 'nextCursor': null, 'hasNext': false}),
       ),
       queryParameters: {
-        'walletId': 100,
+        'walletId': walletId,
         'exchangeCoinId': 1,
         'status': status,
         'size': 20,
@@ -181,7 +192,44 @@ void main() {
     );
   }
 
-  Future<void> openDetail(WidgetTester tester) async {
+  /// 거래소의 코인을 하나로 바꾸고, 그 코인의 주문 화면이 부르는 조회를 채운다.
+  void stubOnlyCoin({
+    required int exchangeId,
+    required String exchangeCode,
+    required int walletId,
+    required String symbol,
+    required double price,
+    double? tickSize,
+  }) {
+    adapter.onGet(
+      '/api/exchanges/$exchangeId/coins',
+      (server) => server.reply(
+        200,
+        envelope([coin(1, symbol, symbol, price, tickSize: tickSize)]),
+      ),
+    );
+    for (final side in ['BUY', 'SELL']) {
+      adapter.onGet(
+        '/api/orders/available',
+        (server) =>
+            server.reply(200, envelope({'available': 1000.0, 'currentPrice': price})),
+        queryParameters: {'walletId': walletId, 'exchangeCoinId': 1, 'side': side},
+      );
+    }
+    adapter.onGet(
+      '/api/candles',
+      (server) => server.reply(200, envelope(<Object>[])),
+      queryParameters: {
+        'exchange': exchangeCode,
+        'coin': symbol,
+        'interval': '1d',
+        'limit': 90,
+      },
+    );
+    stubHistory('FILLED', [], walletId: walletId);
+  }
+
+  Future<void> openDetail(WidgetTester tester, {String? exchange}) async {
     // 기본 800×600 은 가로 화면이라 시트 안의 입력 칸이 뷰포트 밖으로 밀려 빌드되지 않는다.
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
@@ -204,6 +252,10 @@ void main() {
     }
     await tester.pumpAndSettle();
 
+    if (exchange != null) {
+      await tester.tap(find.text(exchange));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byType(CoinRow).first);
     await tester.pumpAndSettle();
   }
@@ -216,6 +268,16 @@ void main() {
 
   Finder inSheet(Finder matching) =>
       find.descendant(of: find.byType(OrderSheet), matching: matching);
+
+  String? priceText(WidgetTester tester) => tester
+      .widget<TextField>(inSheet(find.byType(TextField)).at(0))
+      .controller
+      ?.text;
+
+  Future<void> press(WidgetTester tester, IconData icon) async {
+    await tester.tap(inSheet(find.byIcon(icon)));
+    await tester.pumpAndSettle();
+  }
 
   Map<String, dynamic> placedOrder() => requests
       .lastWhere((request) => request.path == '/api/orders' && request.method == 'POST')
@@ -238,47 +300,67 @@ void main() {
   });
 
   testWidgets('1원 미만 코인도 가격 버튼이 거래소 단위로 한 칸씩 움직인다', (tester) async {
-    adapter.onGet(
-      '/api/exchanges/1/coins',
-      (server) => server.reply(200, envelope([coin(1, 'BTT', '비트토렌트', 0.01)])),
+    stubOnlyCoin(
+      exchangeId: 1,
+      exchangeCode: 'UPBIT',
+      walletId: 100,
+      symbol: 'BTT',
+      price: 0.01,
     );
-    for (final side in ['BUY', 'SELL']) {
-      adapter.onGet(
-        '/api/orders/available',
-        (server) =>
-            server.reply(200, envelope({'available': 1000.0, 'currentPrice': 0.01})),
-        queryParameters: {'walletId': 100, 'exchangeCoinId': 1, 'side': side},
-      );
-    }
-    adapter.onGet(
-      '/api/candles',
-      (server) => server.reply(200, envelope(<Object>[])),
-      queryParameters: {
-        'exchange': 'UPBIT',
-        'coin': 'BTT',
-        'interval': '1d',
-        'limit': 90,
-      },
-    );
-    stubHistory('FILLED', []);
     await openDetail(tester);
     await openSheet(tester, '매수');
 
-    String? price() => tester
-        .widget<TextField>(inSheet(find.byType(TextField)).at(0))
-        .controller
-        ?.text;
-    Future<void> press(IconData icon) async {
-      await tester.tap(inSheet(find.byIcon(icon)));
-      await tester.pumpAndSettle();
-    }
+    expect(priceText(tester), '0.01');
+    await press(tester, LucideIcons.minus);
+    expect(priceText(tester), '0.00999');
+    await press(tester, LucideIcons.plus);
+    await press(tester, LucideIcons.plus);
+    expect(priceText(tester), '0.0101');
+    expect(tester.takeException(), isNull);
+  });
 
-    expect(price(), '0.01');
-    await press(LucideIcons.minus);
-    expect(price(), '0.00999');
-    await press(LucideIcons.plus);
-    await press(LucideIcons.plus);
-    expect(price(), '0.0101');
+  testWidgets('바이낸스 코인은 서버가 준 그 코인의 단위로 한 칸씩 움직인다', (tester) async {
+    stubOnlyCoin(
+      exchangeId: 3,
+      exchangeCode: 'BINANCE',
+      walletId: 300,
+      symbol: 'PEPE',
+      price: 0.00001234,
+      tickSize: 1e-8,
+    );
+    await openDetail(tester, exchange: '바이낸스');
+    await openSheet(tester, '매수');
+
+    expect(priceText(tester), '0.00001234');
+    await press(tester, LucideIcons.minus);
+    expect(priceText(tester), '0.00001233');
+    await press(tester, LucideIcons.plus);
+    await press(tester, LucideIcons.plus);
+    expect(priceText(tester), '0.00001235');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('가격 단위를 모르는 바이낸스 코인은 가격 버튼을 누를 수 없다', (tester) async {
+    stubOnlyCoin(
+      exchangeId: 3,
+      exchangeCode: 'BINANCE',
+      walletId: 300,
+      symbol: 'BTC',
+      price: 87654.32,
+    );
+    await openDetail(tester, exchange: '바이낸스');
+    await openSheet(tester, '매수');
+
+    for (final icon in [LucideIcons.minus, LucideIcons.plus]) {
+      final button = tester.widget<IconButton>(
+        find.ancestor(
+          of: inSheet(find.byIcon(icon)),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+    }
+    expect(priceText(tester), '87,654.32');
     expect(tester.takeException(), isNull);
   });
 
