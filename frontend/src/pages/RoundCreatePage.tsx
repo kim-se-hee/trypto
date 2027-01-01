@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRound } from "@/contexts/RoundContext";
 import { RoundCreateHeader } from "@/components/round/RoundCreateHeader";
+import { Button } from "@/components/ui/button";
 import { SeedMoneyCard } from "@/components/round/SeedMoneyCard";
 import { seedAmountError } from "@/components/round/seed-policy";
 import { InvestmentRulesSection } from "@/components/round/InvestmentRulesSection";
@@ -78,7 +79,7 @@ export function RoundCreatePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh bg-background bg-page">
       <RoundCreateHeader />
 
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -109,13 +110,14 @@ export function RoundCreatePage() {
           />
 
           <div>
-            <button
+            <Button
+              size="lg"
+              className="w-full"
               disabled={!canSubmit || isSubmitting}
               onClick={handleSubmit}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white transition-all duration-150 hover:bg-primary/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
             >
               {isSubmitting ? "생성 중..." : "라운드 시작하기"}
-            </button>
+            </Button>
 
             {!canSubmit && (
               <p className="mt-2 text-center text-[11px] text-muted-foreground">
@@ -124,7 +126,7 @@ export function RoundCreatePage() {
             )}
 
             {submitError && (
-              <p className="mt-2 text-center text-xs font-medium text-destructive">{submitError}</p>
+              <p className="mt-2 text-center text-xs font-medium text-negative">{submitError}</p>
             )}
           </div>
         </div>

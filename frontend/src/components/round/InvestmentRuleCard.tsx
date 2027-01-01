@@ -74,7 +74,7 @@ export function InvestmentRuleCard({
                 onValueChange={([v]) => onChange(v)}
                 className="flex-1"
               />
-              <span className="min-w-[44px] text-right font-mono text-sm font-bold tabular-nums text-primary">
+              <span className="min-w-[44px] text-right font-mono text-sm font-bold tabular-nums text-link">
                 {value}{unit}
               </span>
             </>
@@ -89,7 +89,7 @@ export function InvestmentRuleCard({
                   const n = parseInt(e.target.value, 10);
                   if (!isNaN(n)) onChange(Math.max(min, Math.min(max, n)));
                 }}
-                className="h-8 w-16 rounded-lg bg-white text-center text-sm font-bold"
+                className="h-9 w-16 rounded-xl px-2 text-center text-sm font-bold"
               />
               <span className="text-xs font-medium text-muted-foreground">{unit}</span>
             </div>

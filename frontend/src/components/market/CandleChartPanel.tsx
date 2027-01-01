@@ -719,7 +719,7 @@ export function CandleChartPanel({
                     "rounded-full border px-3 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm",
                     interval === option.value
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border/70 bg-white text-muted-foreground hover:border-primary/30 hover:text-foreground",
+                      : "border-border/70 bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground",
                   )}
                 >
                   {option.label}
@@ -733,13 +733,13 @@ export function CandleChartPanel({
 
       <div className="px-3 py-3 sm:px-6 sm:py-6">
         {!chartData ? (
-          <div className="flex h-56 items-center justify-center rounded-[24px] border border-border/60 bg-white text-center text-sm text-muted-foreground sm:h-64">
+          <div className="flex h-56 items-center justify-center rounded-[24px] border border-border/60 bg-card text-center text-sm text-muted-foreground sm:h-64">
             {loading ? "캔들 데이터를 불러오는 중..." : "캔들 데이터가 부족합니다"}
           </div>
         ) : (
         <div
           ref={chartContainerRef}
-          className="relative overflow-hidden rounded-[24px] border border-border/60 bg-white"
+          className="relative overflow-hidden rounded-[24px] border border-border/60 bg-card"
           style={{ overscrollBehavior: "contain" }}
         >
           <svg
@@ -853,7 +853,7 @@ export function CandleChartPanel({
 
           {hoveredCandle && (
             <div
-              className="pointer-events-none absolute z-10 w-[220px] rounded-xl bg-foreground/92 px-3 py-2.5 text-sm text-white shadow-xl"
+              className="pointer-events-none absolute z-10 w-[220px] rounded-xl border border-popover-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-dialog"
               style={{
                 left: `${tooltipLeft}px`,
                 top: `${tooltipTop}px`,
@@ -862,19 +862,19 @@ export function CandleChartPanel({
               <p className="font-semibold">{formatTooltipTime(hoveredCandle.time)}</p>
               <div className="mt-2 space-y-0.5 font-mono">
                 <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-white/70">시가</span>
+                  <span className="text-muted-foreground">시가</span>
                   <span className="text-right">{formatAxisLabel(hoveredCandle.open, baseCurrency)}</span>
                 </div>
                 <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-white/70">고가</span>
+                  <span className="text-muted-foreground">고가</span>
                   <span className="text-right">{formatAxisLabel(hoveredCandle.high, baseCurrency)}</span>
                 </div>
                 <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-white/70">저가</span>
+                  <span className="text-muted-foreground">저가</span>
                   <span className="text-right">{formatAxisLabel(hoveredCandle.low, baseCurrency)}</span>
                 </div>
                 <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-white/70">종가</span>
+                  <span className="text-muted-foreground">종가</span>
                   <span className="text-right">{formatAxisLabel(hoveredCandle.close, baseCurrency)}</span>
                 </div>
               </div>

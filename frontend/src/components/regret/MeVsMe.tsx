@@ -56,7 +56,7 @@ export function MeVsMe({
                 className={cn(
                   "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors",
                   isEnabled
-                    ? "border-positive bg-positive text-white"
+                    ? "border-positive bg-positive text-card"
                     : "border-muted-foreground/30 bg-transparent",
                 )}
               >
@@ -110,7 +110,7 @@ export function MeVsMe({
                   className={cn(
                     "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors",
                     isEnabled
-                      ? "border-muted-foreground/50 bg-muted-foreground/50 text-white"
+                      ? "border-muted-foreground bg-muted-foreground text-card"
                       : "border-muted-foreground/30 bg-transparent",
                   )}
                 >

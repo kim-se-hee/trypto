@@ -67,7 +67,7 @@ export function WalletAssetDetail({
               className={cn(
                 "flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
                 canTransfer
-                  ? "bg-primary/10 text-primary hover:bg-primary/20 active:scale-[0.97]"
+                  ? "pressable bg-primary-soft text-primary-soft-foreground"
                   : "cursor-not-allowed bg-muted text-muted-foreground",
               )}
             >
@@ -97,14 +97,14 @@ export function WalletAssetDetail({
             <div className="flex items-center gap-1.5">
               <span className="text-sm text-muted-foreground">잠금</span>
               {coin.locked > 0 && (
-                <span className="inline-flex items-center rounded-md bg-chart-4/15 px-1.5 py-0.5 text-[10px] font-medium text-chart-4">
+                <span className="inline-flex items-center rounded-md bg-highlight-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
                   주문 대기
                 </span>
               )}
             </div>
             <span className={cn(
               "font-mono text-sm font-semibold tabular-nums",
-              coin.locked > 0 ? "text-chart-4" : "text-muted-foreground/40",
+              coin.locked > 0 ? "text-warning" : "text-muted-foreground/40",
             )}>
               {coin.locked > 0
                 ? formatDisplay(coin.locked, coin.coinSymbol, baseCurrency)

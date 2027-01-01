@@ -221,7 +221,7 @@ export function WalletAssetTable({ balances, baseCurrency, onSelectCoin, selecte
                     {/* Locked */}
                     <div className={cn(
                       "hidden text-right font-mono text-sm tabular-nums sm:block",
-                      b.locked > 0 ? "text-chart-4" : "text-muted-foreground/40",
+                      b.locked > 0 ? "text-warning" : "text-muted-foreground/40",
                     )}>
                       {b.locked > 0
                         ? formatDisplayQuantity(b.locked, b.coinSymbol, baseCurrency)

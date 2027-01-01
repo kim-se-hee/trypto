@@ -19,7 +19,7 @@ export function PresetButtons({ presets, onSelect, activeValue }: PresetButtonsP
             className={cn(
               "rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-150",
               isActive
-                ? "bg-primary text-white shadow-sm"
+                ? "bg-accent text-accent-foreground ring-2 ring-link ring-inset"
                 : "bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground",
             )}
           >

@@ -122,7 +122,7 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
                     className={cn(
                       "flex-1 rounded-lg px-3 py-2 text-xs font-bold transition-all duration-150",
                       isActive
-                        ? "bg-primary text-white shadow-sm"
+                        ? "bg-accent text-accent-foreground ring-2 ring-link ring-inset"
                         : "bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground",
                     )}
                   >
@@ -143,7 +143,7 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
                   : `₩${amount.toLocaleString("ko-KR")}`}
               </p>
               {!isUsdt && amount > 0 && (
-                <p className="mt-0.5 text-xs font-medium text-chart-4">{formatKRW(amount)}</p>
+                <p className="mt-0.5 text-xs font-medium text-warning">{formatKRW(amount)}</p>
               )}
             </div>
 
@@ -156,7 +156,7 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
                 setAmount(raw ? Number(raw) : 0);
               }}
               placeholder="금액 입력"
-              className="h-10 rounded-xl bg-white text-sm"
+              className="text-base"
             />
 
             {!isUsdt && (
@@ -164,8 +164,8 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
             )}
 
             {isUsdt && (
-              <div className="rounded-lg bg-chart-4/8 px-3 py-2">
-                <p className="text-xs font-medium text-chart-4">
+              <div className="rounded-lg bg-highlight-soft px-3 py-2">
+                <p className="text-xs font-medium text-warning">
                   USDT 투입은 투입 시점 시세로 원화 환산되어 상한을 검증합니다. 환산액이 상한을
                   넘으면 거절됩니다.
                 </p>
@@ -173,8 +173,8 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
             )}
 
             {!isValidAmount && amount > 0 && (
-              <div className="rounded-lg bg-destructive/10 px-3 py-2">
-                <p className="text-xs font-medium text-destructive">
+              <div className="rounded-lg bg-negative-soft px-3 py-2">
+                <p className="text-xs font-medium text-negative">
                   상한을 초과했습니다. {formatKRW(round.emergencyFundingLimit)} 이하로 입력해주세요.
                 </p>
               </div>
@@ -182,7 +182,7 @@ export function EmergencyFundingCard({ round, onCharge }: EmergencyFundingCardPr
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
               취소
             </Button>
             <Button onClick={handleConfirm} disabled={!canCharge || !isValidAmount}>

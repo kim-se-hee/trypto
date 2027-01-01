@@ -74,7 +74,7 @@ export function SeedMoneyCard({
                       : `₩${amount.toLocaleString("ko-KR")}`}
                   </p>
                   {!isUsdt && amount > 0 && (
-                    <p className="mb-2 mt-0.5 text-xs font-medium text-primary">{formatKRW(amount)}</p>
+                    <p className="mb-2 mt-0.5 text-xs font-medium text-link">{formatKRW(amount)}</p>
                   )}
 
                   <Input
@@ -86,7 +86,7 @@ export function SeedMoneyCard({
                       onSeedChange(exchange.id, raw ? Number(raw) : 0);
                     }}
                     placeholder="직접 입력 (0 = 미입력)"
-                    className="mb-3 h-10 rounded-xl bg-white text-sm"
+                    className="mb-3 text-base"
                   />
 
                   <PresetButtons
@@ -96,7 +96,7 @@ export function SeedMoneyCard({
                   />
 
                   {error && (
-                    <p className="mt-2 text-[11px] font-medium text-destructive">{error}</p>
+                    <p className="mt-2 text-[11px] font-medium text-negative">{error}</p>
                   )}
                 </div>
               );
@@ -121,7 +121,7 @@ export function SeedMoneyCard({
               {emergencyLimit > 0 ? `₩${emergencyLimit.toLocaleString("ko-KR")}` : "₩0"}
             </p>
             {emergencyLimit > 0 && (
-              <p className="mt-0.5 text-xs font-medium text-chart-4">{formatKRW(emergencyLimit)}</p>
+              <p className="mt-0.5 text-xs font-medium text-warning">{formatKRW(emergencyLimit)}</p>
             )}
           </div>
 
@@ -134,7 +134,7 @@ export function SeedMoneyCard({
               onEmergencyLimitChange(raw ? Number(raw) : 0);
             }}
             placeholder="직접 입력"
-            className="mb-3 h-10 rounded-xl bg-white text-sm"
+            className="mb-3 text-base"
           />
 
           <PresetButtons
@@ -143,8 +143,8 @@ export function SeedMoneyCard({
             activeValue={emergencyLimit}
           />
 
-          <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-chart-4/8 px-3 py-2">
-            <p className="text-[11px] font-medium text-chart-4">
+          <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-highlight-soft px-3 py-2">
+            <p className="text-[11px] font-medium text-warning">
               라운드 진행 중 최대 3회까지 긴급 자금을 투입할 수 있습니다
             </p>
           </div>
