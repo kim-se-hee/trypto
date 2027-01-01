@@ -80,6 +80,12 @@
     --color-switch-off: var(--switch-off);
     --color-switch-off-edge: var(--switch-off-edge);
     --color-overlay: var(--overlay);
+    --color-coin-blue: var(--coin-blue);
+    --color-coin-blue-foreground: var(--coin-blue-foreground);
+    --color-coin-blue-edge: var(--coin-blue-edge);
+    --color-coin-pink: var(--coin-pink);
+    --color-coin-pink-foreground: var(--coin-pink-foreground);
+    --color-coin-pink-edge: var(--coin-pink-edge);
     --color-header: var(--header);
     --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
     --font-display: 'Tmoney RoundWind', 'Pretendard Variable', 'Pretendard', system-ui, sans-serif;
@@ -159,6 +165,12 @@
     --switch-off: #B9ACD8;
     --switch-off-edge: #A192C6;
     --overlay: rgba(42, 18, 89, 0.46);
+    --coin-blue: #4C8DF0;
+    --coin-blue-foreground: #FFFFFF;
+    --coin-blue-edge: #2E65BC;
+    --coin-pink: #F78DBC;
+    --coin-pink-foreground: #3D0A24;
+    --coin-pink-edge: #D3618F;
     --header: rgba(255, 255, 255, 0.86);
     --scrollbar: #D3C6EC;
     --scrollbar-hover: #A192C6;
@@ -227,6 +239,12 @@
     --switch-off: #5A4A93;
     --switch-off-edge: #45377A;
     --overlay: rgba(8, 4, 24, 0.72);
+    --coin-blue: #4C8DF0;
+    --coin-blue-foreground: #071833;
+    --coin-blue-edge: #2E65BC;
+    --coin-pink: #E573A9;
+    --coin-pink-foreground: #2B0518;
+    --coin-pink-edge: #A8447A;
     --header: rgba(26, 17, 62, 0.86);
     --scrollbar: #45377A;
     --scrollbar-hover: #523E98;
@@ -271,6 +289,14 @@
 /* 화면 전체 바탕. 색이 번지는 배경이라 background-color 가 아니라 이 클래스로 깐다. */
 @utility bg-page {
   background-image: var(--page);
+}
+
+/* 화면을 나누는 흰 판. 아래쪽만 두껍게 해서 살짝 떠 보인다. */
+@utility panel {
+  border: 1px solid var(--border);
+  border-bottom: 4px solid var(--card-edge);
+  border-radius: 24px;
+  background: var(--card);
 }
 
 /* 누르면 살짝 내려앉는 버튼. 아래쪽 두께(-edge)가 있는 것에 함께 쓴다. */
