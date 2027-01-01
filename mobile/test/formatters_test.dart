@@ -190,6 +190,22 @@ void main() {
     });
   });
 
+  group('formatProfit', () {
+    const cases = <(double, String, String, String)>[
+      (363053, 'KRW', '+363,053원', '+363,053'),
+      (-25375.4, 'KRW', '−25,375원', '−25,375'),
+      (0.3, 'KRW', '0원', '0'), // 0원으로 적히면 부호를 떼 준다
+      (-5.2, 'USDT', r'−$5.20', r'−$5.20'),
+      (-0.004, 'USDT', r'$0.00', r'$0.00'),
+    ];
+    for (final (input, base, full, compact) in cases) {
+      test('$input $base → $full', () {
+        expect(formatProfit(input, base), full);
+        expect(formatProfitCompact(input, base), compact);
+      });
+    }
+  });
+
   group('formatPriceChange', () {
     const cases = <(double, String, String)>[
       (793000, 'KRW', '+793,000'),

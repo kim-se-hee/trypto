@@ -148,6 +148,22 @@ String withSign(num value, String text) {
   return text;
 }
 
+/// 화면에 적히는 자리까지 반올림한 값. 0원으로 적히는 손익에 부호나 색이 붙지 않게 먼저 다듬는다.
+double roundToDisplay(double value, String baseCurrency) =>
+    double.parse(value.toStringAsFixed(baseCurrency == 'USDT' ? 2 : 0));
+
+/// 손익 금액. 부호를 함께 적는다. +363,053원 · −$5.20
+String formatProfit(double value, String baseCurrency) => withSign(
+  roundToDisplay(value, baseCurrency),
+  formatCurrency(value.abs(), baseCurrency),
+);
+
+/// 손익 금액에서 원 단위를 뺀 것. 목록의 칸에 쓴다.
+String formatProfitCompact(double value, String baseCurrency) => withSign(
+  roundToDisplay(value, baseCurrency),
+  formatCurrencyCompact(value.abs(), baseCurrency),
+);
+
 /// 거래대금. 좁은 칸에 들어가도록 큰 단위로 줄인다. 1,294억 · 3,200만 · $1.3B
 String formatVolume(double volume, String baseCurrency) {
   if (baseCurrency == 'USDT') {

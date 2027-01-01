@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trypto/features/portfolio/donut_painter.dart';
+import 'package:trypto/core/widgets/coin_tone.dart';
+import 'package:trypto/features/portfolio/donut.dart';
 import 'package:trypto/features/portfolio/portfolio_summary.dart';
 import 'package:trypto/models/portfolio.dart';
 
@@ -42,7 +44,7 @@ void main() {
       expect(summary.profitRate, 0);
     });
 
-    test('수익률은 퍼센트 값 그 자체다', () {
+    test('수익률은 비율이다', () {
       final summary = PortfolioSummary.of(
         _my([
           _holding('BTC', quantity: 1, avgBuyPrice: 1000, currentPrice: 1250),
@@ -50,8 +52,22 @@ void main() {
       );
 
       expect(summary.profitLoss.toDouble(), 250);
-      expect(summary.profitRate, closeTo(25, 1e-9));
-      expect(summary.holdings.single.profitRate, closeTo(25, 1e-9));
+      expect(summary.profitRate, closeTo(0.25, 1e-9));
+      expect(summary.holdings.single.profitRate, closeTo(0.25, 1e-9));
+    });
+
+    test('실시간 시세가 온 코인만 그 가격으로 계산한다', () {
+      final summary = PortfolioSummary.of(
+        _my([
+          _holding('BTC', quantity: 2, avgBuyPrice: 100, currentPrice: 100),
+          _holding('ETH', quantity: 1, avgBuyPrice: 50, currentPrice: 40),
+        ], cash: 10),
+        livePrices: {'BTC': 150, 'DOGE': 1},
+      );
+
+      expect(summary.totalEval.toDouble(), 340); // 2×150 + 1×40
+      expect(summary.totalBuy.toDouble(), 250);
+      expect(summary.totalAsset.toDouble(), 350);
     });
 
     test('매수금액이 0이면 수익률은 0이다 (0으로 나누지 않는다)', () {
@@ -99,46 +115,40 @@ void main() {
       expect([for (final h in sorted) h.symbol], ['AAA', 'CCC', 'BBB']);
     });
 
-    test('오름차순 토글과 코인명 정렬', () {
-      final byRate = sortHoldings(
+    test('수익률 오름차순', () {
+      final sorted = sortHoldings(
         holdings,
         HoldingSortKey.profitRate,
         descending: false,
       );
-      expect([for (final h in byRate) h.symbol], ['BBB', 'CCC', 'AAA']);
 
-      final byName = sortHoldings(
-        holdings,
-        HoldingSortKey.name,
-        descending: false,
-      );
-      expect([for (final h in byName) h.symbol], ['AAA', 'BBB', 'CCC']);
+      expect([for (final h in sorted) h.symbol], ['BBB', 'CCC', 'AAA']);
     });
 
     test('원본 목록을 뒤집지 않는다', () {
-      sortHoldings(holdings, HoldingSortKey.name);
+      sortHoldings(holdings, HoldingSortKey.evalAmount);
 
       expect([for (final h in holdings) h.symbol], ['AAA', 'BBB', 'CCC']);
     });
   });
 
-  group('buildDonutSegments', () {
+  group('buildDonutSlices', () {
     test('총자산이 0이면 조각이 없다', () {
-      expect(buildDonutSegments(PortfolioSummary.of(_my([]))), isEmpty);
+      expect(buildDonutSlices(PortfolioSummary.of(_my([]))), isEmpty);
     });
 
     test('현금만 있으면 현금 한 조각이 100% 다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(_my([], cash: 1000)),
       );
 
-      expect(segments, hasLength(1));
-      expect(segments.single.label, 'KRW');
-      expect(segments.single.ratio, 1);
+      expect(slices, hasLength(1));
+      expect(slices.single.label, 'KRW');
+      expect(slices.single.ratio, 1);
     });
 
     test('현금이 맨 앞, 코인은 평가금액 내림차순이다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(
           _my([
             _holding('ETH', quantity: 1, avgBuyPrice: 1, currentPrice: 200),
@@ -147,14 +157,14 @@ void main() {
         ),
       );
 
-      expect([for (final s in segments) s.label], ['KRW', 'BTC', 'ETH']);
-      expect(segments[1].ratio, closeTo(0.7, 1e-9));
-      expect(segments[0].color, const Color(0xFFC2B8AB));
-      expect(segments[1].color, const Color(0xFFF7931A)); // BTC 고유색
+      expect([for (final s in slices) s.label], ['KRW', 'BTC', 'ETH']);
+      expect(slices[1].ratio, closeTo(0.7, 1e-9));
+      expect(slices[0].tone, isNull);
+      expect(slices[1].tone, CoinTone.yellow); // BTC 의 색
     });
 
     test('현금이 0이면 현금 조각을 생략한다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(
           _my([
             _holding('BTC', quantity: 1, avgBuyPrice: 1, currentPrice: 100),
@@ -162,11 +172,11 @@ void main() {
         ),
       );
 
-      expect([for (final s in segments) s.label], ['BTC']);
+      expect([for (final s in slices) s.label], ['BTC']);
     });
 
     test('평가금액이 0인 코인은 조각이 되지 않는다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(
           _my([
             _holding('BTC', quantity: 1, avgBuyPrice: 1, currentPrice: 100),
@@ -175,11 +185,11 @@ void main() {
         ),
       );
 
-      expect([for (final s in segments) s.label], ['BTC']);
+      expect([for (final s in slices) s.label], ['BTC']);
     });
 
     test('코인이 7개 이상이면 상위 5개 + 기타로 접는다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(
           _my([
             for (var i = 1; i <= 8; i++)
@@ -193,7 +203,7 @@ void main() {
         ),
       );
 
-      expect([for (final s in segments) s.label], [
+      expect([for (final s in slices) s.label], [
         'C8',
         'C7',
         'C6',
@@ -202,15 +212,15 @@ void main() {
         '기타',
       ]);
       // 나머지 C3·C2·C1 의 합
-      expect(segments.last.value, 60);
+      expect(slices.last.value, 60);
       expect(
-        segments.fold<double>(0, (sum, s) => sum + s.ratio),
+        slices.fold<double>(0, (sum, s) => sum + s.ratio),
         closeTo(1, 1e-9),
       );
     });
 
     test('코인이 정확히 6개면 접지 않는다', () {
-      final segments = buildDonutSegments(
+      final slices = buildDonutSlices(
         PortfolioSummary.of(
           _my([
             for (var i = 1; i <= 6; i++)
@@ -224,8 +234,64 @@ void main() {
         ),
       );
 
-      expect(segments, hasLength(6));
-      expect(segments.map((s) => s.label), isNot(contains('기타')));
+      expect(slices, hasLength(6));
+      expect(slices.map((s) => s.label), isNot(contains('기타')));
+    });
+  });
+
+  group('assignCoinTones', () {
+    test('색이 겹치면 널리 알려진 코인이 제 색을 갖고 나머지는 남는 색을 받는다', () {
+      // HOME 의 색은 노랑이라 BTC 와 겹친다.
+      expect(coinToneOf('HOME'), CoinTone.yellow);
+
+      final tones = assignCoinTones(['HOME', 'BTC', 'XRP', 'ETH', 'SOL']);
+
+      expect(tones['BTC'], CoinTone.yellow);
+      expect(tones['HOME'], CoinTone.blue);
+      expect(tones.values.toSet(), hasLength(5));
+    });
+
+    test('순서가 바뀌어도 같은 색을 준다', () {
+      expect(
+        assignCoinTones(['AAA', 'EEE', 'BTC']),
+        assignCoinTones(['BTC', 'EEE', 'AAA']),
+      );
+    });
+
+    test('코인이 색보다 많으면 못 받은 코인은 빠진다', () {
+      expect(assignCoinTones([for (var i = 0; i < 6; i++) 'C$i']), hasLength(5));
+    });
+  });
+
+  group('donutSlicePath', () {
+    const center = Offset(124, 123);
+
+    test('첫 조각은 12시에서 시계 방향으로 놓인다', () {
+      final path = donutSlicePath(0, 0.25);
+
+      expect(path.contains(center + const Offset(70, -70)), isTrue);
+      expect(path.contains(center + const Offset(-70, -70)), isFalse);
+      expect(path.contains(center + const Offset(70, 70)), isFalse);
+      expect(path.contains(center), isFalse);
+    });
+
+    test('반 바퀴가 넘는 조각과 통째로 한 조각인 고리도 가운데가 비어 있다', () {
+      for (final path in [donutSlicePath(0.1, 0.8), donutSlicePath(0, 1)]) {
+        expect(path.contains(center + const Offset(0, 100)), isTrue);
+        expect(path.contains(center), isFalse);
+      }
+    });
+
+    test('아주 얇은 조각도 고리 안에 그려진다', () {
+      for (final ratio in [0.00001, 0.001, 0.01, 0.03]) {
+        final bounds = donutSlicePath(0.3, ratio).getBounds();
+
+        expect(bounds.isFinite, isTrue);
+        expect(
+          const Rect.fromLTRB(4, 3, 244, 243).expandToInclude(bounds),
+          const Rect.fromLTRB(4, 3, 244, 243),
+        );
+      }
     });
   });
 }

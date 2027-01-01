@@ -22,7 +22,12 @@ class FakeStompService implements StompService {
   @override
   VoidCallback subscribe(String destination, StompFrameHandler handler) {
     _handlers[destination] = handler;
-    return () => _handlers.remove(destination);
+    // 탭을 옮기면 새 화면이 같은 토픽을 먼저 구독하고 옛 화면이 나중에 끊는다. 자기 것만 뗀다.
+    return () {
+      if (identical(_handlers[destination], handler)) {
+        _handlers.remove(destination);
+      }
+    };
   }
 
   @override
