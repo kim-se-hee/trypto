@@ -57,7 +57,7 @@ final candlesProvider = FutureProvider.autoDispose
             exchange: request.exchangeCode,
             coin: request.symbol,
             interval: request.interval,
-            limit: request.limit,
+            limit: kCandleFetchCount,
           );
       return normalizeCandles(
         candles,
@@ -80,7 +80,7 @@ Future<List<Candle>> findPastCandles(
     exchange: request.exchangeCode,
     coin: request.symbol,
     interval: request.interval,
-    limit: request.limit,
+    limit: kCandleFetchCount,
     cursor: cursor,
   );
   return normalizeCandles(candles, request.interval, request.tzOffsetMinutes);

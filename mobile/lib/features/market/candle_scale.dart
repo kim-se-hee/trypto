@@ -6,15 +6,11 @@ import 'package:flutter/painting.dart';
 import '../../models/candle.dart';
 import 'live_candles.dart';
 
-/// 오른쪽은 y축 가격 라벨 자리다. 웹의 124px 은 960px 캔버스 기준이며 모바일 폭에서는 화면의
-/// 1/3 을 먹는다. 다만 라벨이 억/만 축약을 하지 않으므로(`formatAxisLabel`) `₩163,502,000`
-/// 13글자가 들어갈 폭은 있어야 한다 — 10px 고정폭 숫자 기준 약 78px 이다.
-const EdgeInsets kChartPadding = EdgeInsets.only(
-  left: 20,
-  top: 16,
-  right: 84,
-  bottom: 22,
-);
+/// 오른쪽은 가격 글자, 아래쪽은 시간 글자 자리다. 웹 차트와 같다.
+const EdgeInsets kChartPadding = EdgeInsets.only(top: 6, right: 98, bottom: 26);
+
+/// 봉의 윤곽선 굵기. 몸통과 꼬리에 같이 쓴다.
+const double kCandleStroke = 1.5;
 
 /// 스케일·히트테스트를 위젯 없이 테스트하기 위한 순수 함수 묶음(사양서 §4.3.3).
 ///
@@ -49,9 +45,9 @@ class CandleScale {
       plotWidth: plotWidth,
       plotHeight: plotHeight,
       slotWidth: slotWidth,
-      candleWidth: (slotWidth * 0.62).clamp(6.0, 16.0),
-      paddedMin: math.max(0, minPrice - range * 0.08),
-      paddedMax: maxPrice + range * 0.08,
+      candleWidth: (slotWidth * 0.7).clamp(1.0, 18.0),
+      paddedMin: math.max(0, minPrice - range * 0.06),
+      paddedMax: maxPrice + range * 0.06,
     );
   }
 

@@ -206,21 +206,6 @@ void main() {
     }
   });
 
-  group('getCurrencySymbol (§8.5.10)', () {
-    const cases = <(String, String)>[
-      ('KRW', '₩'),
-      ('SOL', '◎'),
-      ('USDT', ''),
-      ('ETH', ''),
-    ];
-    for (final (input, expected) in cases) {
-      test(
-        '$input → "$expected"',
-        () => expect(getCurrencySymbol(input), expected),
-      );
-    }
-  });
-
   group('smallAmountThreshold (§8.5.11)', () {
     test('KRW → 1000', () => expect(smallAmountThreshold('KRW'), 1000));
     test('USDT → 1', () => expect(smallAmountThreshold('USDT'), 1));

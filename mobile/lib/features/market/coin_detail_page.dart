@@ -1,26 +1,36 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/api/api_exception.dart';
 import '../../core/constants/exchanges.dart';
+import '../../core/constants/price_step.dart';
 import '../../core/format/formatters.dart';
 import '../../core/realtime/stomp_service.dart';
 import '../../core/realtime/ticker_store.dart';
 import '../../core/router/guard.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/coin_icon.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../core/widgets/profit_badge.dart';
 import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
+import '../../models/order.dart';
 import '../round/round_controller.dart';
 import 'candle_chart.dart';
+import 'interval_segment.dart';
 import 'live_candles.dart';
 import 'market_controller.dart';
-import 'order_history_tab.dart';
+import 'order_history_panel.dart';
+import 'order_list.dart';
+import 'order_repository.dart';
 import 'order_sheet.dart';
 import 'order_target.dart';
 
@@ -37,10 +47,6 @@ class CoinDetailPage extends ConsumerStatefulWidget {
 
 class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
   CandleInterval _interval = CandleInterval.day1;
-
-  /// 주문이 나갈 때마다 올린다. 거래내역 탭이 이 값을 보고 다시 읽는다 — 체결 이벤트 큐는
-  /// 서버에서 동작하지 않으므로(사양서 R3) 반영은 전부 REST 재조회다.
-  int _revision = 0;
 
   /// 이 화면은 마켓을 루트 네비게이터 위로 덮는다. 가려진 마켓 페이지는 자기 티커 구독을
   /// 끊고 스토어를 멈추려 하므로, 상세가 직접 스토어를 잡고(hold) 같은 토픽을 구독해 현재가·
@@ -79,8 +85,6 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
     super.dispose();
   }
 
-  void _refresh() => setState(() => _revision++);
-
   @override
   Widget build(BuildContext context) {
     final exchange = ExchangeIds.byKey(
@@ -91,9 +95,35 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
       roundControllerProvider.select((round) => round.walletIdOf(exchange.id)),
     );
 
+    final name = coins.valueOrNull
+        ?.where((coin) => coin.symbol == widget.symbol)
+        .firstOrNull
+        ?.name;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.symbol),
+        leadingWidth: 46,
+        titleSpacing: 0,
+        leading: IconButton(
+          tooltip: '뒤로',
+          icon: const Icon(LucideIcons.chevronLeft, size: 28),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text.rich(
+          TextSpan(
+            text: name ?? '',
+            children: [
+              TextSpan(
+                text: ' ${widget.symbol}/${exchange.baseCurrency}',
+                style: TextStyle(
+                  fontWeight: FontWeight.w500,
+                  color: context.tryptoColors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         actions: [
           IconButton(
             tooltip: '전체 화면',
@@ -119,56 +149,17 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
             );
           }
 
-          final resolution = resolveOrderTarget(
+          return _CoinDetailBody(
+            entry: entry,
             exchange: exchange,
-            symbol: entry.symbol,
-            walletId: walletId,
-            coins: data,
-          );
-
-          return DefaultTabController(
-            length: 2,
-            child: Column(
-              children: [
-                // 헤더는 티커가 올 때마다 갱신되고 캔들 레이어는 실시간 봉이 보일 때만 다시
-                // 칠해진다. 경계가 없으면 헤더 한 줄이 200개 캔들을 다시 칠한다.
-                RepaintBoundary(
-                  child: CoinDetailHeader(
-                    entry: entry,
-                    row: ref.watch(tickerStoreProvider).row(entry.symbol),
-                    baseCurrency: exchange.baseCurrency,
-                  ),
-                ),
-                const TabBar(tabs: [Tab(text: '차트'), Tab(text: '거래내역')]),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _ChartTab(
-                        entry: entry,
-                        exchange: exchange,
-                        interval: _interval,
-                        onInterval: (interval) =>
-                            setState(() => _interval = interval),
-                      ),
-                      if (resolution.target case final target?)
-                        OrderHistoryTab(
-                          target: target,
-                          symbol: entry.symbol,
-                          revision: _revision,
-                        )
-                      else
-                        _TargetFailureView(failure: resolution.failure!),
-                    ],
-                  ),
-                ),
-                _OrderCta(
-                  target: resolution.target,
-                  failure: resolution.failure,
-                  entry: entry,
-                  onPlaced: _refresh,
-                ),
-              ],
+            resolution: resolveOrderTarget(
+              exchange: exchange,
+              symbol: entry.symbol,
+              walletId: walletId,
+              coins: data,
             ),
+            interval: _interval,
+            onInterval: (interval) => setState(() => _interval = interval),
           );
         },
       ),
@@ -176,8 +167,206 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
   }
 }
 
-class _ChartTab extends StatelessWidget {
-  const _ChartTab({
+/// 차트 카드, 내 주문, 맨 아래 매도·매수 버튼.
+///
+/// **체결 반영은 REST 재조회다**(사양서 §4.4.8, R3). 화면 진입·주문 제출·포그라운드 복귀·
+/// 당김 새로고침에서 주문 목록을 다시 읽는다.
+class _CoinDetailBody extends ConsumerStatefulWidget {
+  const _CoinDetailBody({
+    required this.entry,
+    required this.exchange,
+    required this.resolution,
+    required this.interval,
+    required this.onInterval,
+  });
+
+  final CoinEntry entry;
+  final Exchange exchange;
+  final OrderTargetResult resolution;
+  final CandleInterval interval;
+  final ValueChanged<CandleInterval> onInterval;
+
+  @override
+  ConsumerState<_CoinDetailBody> createState() => _CoinDetailBodyState();
+}
+
+class _CoinDetailBodyState extends ConsumerState<_CoinDetailBody> {
+  final ScrollController _scroll = ScrollController();
+  late final AppLifecycleListener _lifecycle;
+
+  /// 라운드가 없으면 주문도 없으므로 null 이다.
+  OrderList? _pending;
+  OrderList? _filled;
+
+  /// 아직 고르지 않았으면 null.
+  OrderStatus? _status;
+
+  OrderTarget? get _target => widget.resolution.target;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _reloadOrders);
+    _scroll.addListener(_onScroll);
+    _bindOrders();
+  }
+
+  @override
+  void didUpdateWidget(_CoinDetailBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.resolution.target != oldWidget.resolution.target) _bindOrders();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _scroll.dispose();
+    _pending?.dispose();
+    _filled?.dispose();
+    super.dispose();
+  }
+
+  void _bindOrders() {
+    _pending?.dispose();
+    _filled?.dispose();
+    _status = null;
+    final target = _target;
+    if (target == null) {
+      _pending = null;
+      _filled = null;
+      return;
+    }
+
+    OrderList listOf(OrderStatus status) => OrderList(
+      repository: ref.read(orderRepositoryProvider),
+      target: target,
+      status: status,
+    );
+    _pending = listOf(OrderStatus.pending);
+    _filled = listOf(OrderStatus.filled);
+    _reloadOrders();
+  }
+
+  Future<void> _reloadOrders() => Future.wait([
+    if (_pending case final list?) list.reload(),
+    if (_filled case final list?) list.reload(),
+  ]);
+
+  OrderStatus get _shownStatus =>
+      _status ?? OrderHistoryPanel.defaultStatus(_pending);
+
+  OrderList? get _shownOrders =>
+      _shownStatus == OrderStatus.pending ? _pending : _filled;
+
+  void _onScroll() {
+    if (_scroll.position.extentAfter < 200) _shownOrders?.loadMore();
+  }
+
+  /// 방금 넣은 주문이 보이는 쪽으로 내역을 넘긴다.
+  void _onPlaced(PlaceOrderResponse order) {
+    setState(
+      () => _status = order.status == OrderStatus.filled
+          ? OrderStatus.filled
+          : OrderStatus.pending,
+    );
+    _reloadOrders();
+  }
+
+  Future<void> _cancel(OrderHistoryItem item) async {
+    final target = _target;
+    final pending = _pending;
+    if (target == null || pending == null) return;
+
+    // 마지막 미체결 주문을 취소해도 체결 쪽으로 넘어가지 않고 보던 자리에 머문다.
+    setState(() => _status = OrderStatus.pending);
+    try {
+      await ref
+          .read(orderRepositoryProvider)
+          .cancelOrder(orderId: item.orderId, walletId: target.walletId);
+      if (!mounted) return;
+      // 풀린 잠금 잔고는 주문 창이 열릴 때마다 새로 읽으므로 저절로 맞는다.
+      pending.remove(item.orderId);
+      showAppSnackbar(context, '주문을 취소했습니다.');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnackbar(context, error.userMessage, isError: true);
+      // 취소가 거절됐다면 그사이 체결됐을 수 있다.
+      _reloadOrders();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => RefreshIndicator(
+              onRefresh: _reloadOrders,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_pending, _filled]),
+                  // 주문 목록이 바뀌어도 차트는 다시 만들지 않는다.
+                  child: _ChartCard(
+                    entry: entry,
+                    exchange: widget.exchange,
+                    interval: widget.interval,
+                    onInterval: widget.onInterval,
+                  ),
+                  builder: (context, chart) => Column(
+                    children: [
+                      SizedBox(
+                        height: math.max(
+                          _kMinChartHeight,
+                          constraints.maxHeight -
+                              OrderHistoryPanel.peekHeight(_shownOrders) -
+                              _kGap * 2,
+                        ),
+                        child: chart,
+                      ),
+                      const SizedBox(height: _kGap),
+                      OrderHistoryPanel(
+                        symbol: entry.symbol,
+                        baseCurrency: widget.exchange.baseCurrency,
+                        pending: _pending,
+                        filled: _filled,
+                        status: _shownStatus,
+                        onStatus: (status) => setState(() => _status = status),
+                        onCancel: _cancel,
+                      ),
+                      const SizedBox(height: _kGap),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        _OrderBar(
+          failure: widget.resolution.failure,
+          onOrder: (side) => showOrderSheet(
+            context,
+            target: _target!,
+            entry: entry,
+            side: side,
+            onPlaced: _onPlaced,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+const double _kMinChartHeight = 420;
+const double _kGap = 12;
+
+class _ChartCard extends ConsumerWidget {
+  const _ChartCard({
     required this.entry,
     required this.exchange,
     required this.interval,
@@ -190,258 +379,244 @@ class _ChartTab extends StatelessWidget {
   final ValueChanged<CandleInterval> onInterval;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final request = CandleRequest(
       exchangeCode: exchange.candleCode,
       symbol: entry.symbol,
       interval: interval,
     );
 
-    return Column(
-      children: [
-        IntervalChips(interval: interval, onChanged: onInterval),
-        Expanded(
-          child: RepaintBoundary(
-            child: CandleChart(
-              key: ValueKey(request),
-              request: request,
-              baseCurrency: exchange.baseCurrency,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 하단 고정 CTA 2개(계획서 §4.6.1). 주문 대상이 해석되지 않으면 사유를 알리고 비활성한다 —
-/// 라운드가 없어도 시세 조회는 계속되고 **주문만** 막힌다.
-class _OrderCta extends StatelessWidget {
-  const _OrderCta({
-    required this.target,
-    required this.failure,
-    required this.entry,
-    required this.onPlaced,
-  });
-
-  final OrderTarget? target;
-  final OrderTargetFailure? failure;
-  final CoinEntry entry;
-  final VoidCallback onPlaced;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final resolved = target;
-
-    Widget button(Side side) {
-      final buy = side == Side.buy;
-
-      return Expanded(
-        child: SizedBox(
-          height: 48,
-          child: FilledButton(
-            style: buy ? null : TryptoButtons.destructive(context),
-            onPressed: resolved == null
-                ? null
-                : () => showOrderSheet(
-                    context,
-                    target: resolved,
-                    entry: entry,
-                    side: side,
-                    onPlaced: onPlaced,
-                  ),
-            child: Text(buy ? '매수' : '매도'),
-          ),
-        ),
-      );
-    }
-
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.all(TryptoSpacing.screen),
-        decoration: BoxDecoration(
-          color: context.tryptoColors.card,
-          border: Border(top: BorderSide(color: context.tryptoColors.border)),
-        ),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 0, 12),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            if (failure != null) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      failure!.message,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (failure == OrderTargetFailure.noRound)
-                    TextButton(
-                      style: TryptoButtons.link(context),
-                      onPressed: () => context.go(Routes.roundNew),
-                      child: const Text('라운드 시작하기'),
-                    ),
-                ],
+            // 가격은 티커가 올 때마다 바뀌고 캔들은 실시간 봉이 보일 때만 다시 칠해진다.
+            // 경계가 없으면 가격 한 줄이 봉 전체를 다시 칠한다.
+            RepaintBoundary(
+              child: _Quote(
+                entry: entry,
+                row: ref.watch(tickerStoreProvider).row(entry.symbol),
+                exchange: exchange,
               ),
-              const SizedBox(height: TryptoSpacing.sm),
-            ],
-            Row(
-              children: [
-                button(Side.buy),
-                const SizedBox(width: TryptoSpacing.sm),
-                button(Side.sell),
-              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: IntervalSegment(interval: interval, onChanged: onInterval),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: RepaintBoundary(
+                child: CandleChart(
+                  key: ValueKey(request),
+                  request: request,
+                  baseCurrency: exchange.baseCurrency,
+                ),
+              ),
             ),
           ],
         ),
       ),
     );
-  }
-}
-
-class _TargetFailureView extends StatelessWidget {
-  const _TargetFailureView({required this.failure});
-
-  final OrderTargetFailure failure;
-
-  @override
-  Widget build(BuildContext context) {
-    return EmptyView(icon: LucideIcons.receipt, message: failure.message);
   }
 }
 
 /// 현재가·등락률은 캔들이 아니라 **실시간 티커 값**이다(사양서 §4.3.1).
-class CoinDetailHeader extends StatelessWidget {
-  const CoinDetailHeader({
-    super.key,
+class _Quote extends StatelessWidget {
+  const _Quote({
     required this.entry,
     required this.row,
-    required this.baseCurrency,
+    required this.exchange,
   });
 
   final CoinEntry entry;
   final RowNotifier? row;
-  final String baseCurrency;
+  final Exchange exchange;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final notifier = row;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        TryptoSpacing.screen,
-        TryptoSpacing.sm,
-        TryptoSpacing.screen,
-        TryptoSpacing.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            entry.name,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+    return Row(
+      children: [
+        CoinIcon(symbol: entry.symbol, size: 50),
+        const SizedBox(width: 14),
+        Expanded(
+          child: notifier == null
+              ? _numbers(context, entry.price, entry.changeRate)
+              : ValueListenableBuilder<CoinRowState>(
+                  valueListenable: notifier,
+                  builder: (context, state, child) =>
+                      _numbers(context, state.price, state.changeRate),
+                ),
+        ),
+        const SizedBox(width: 14),
+      ],
+    );
+  }
+
+  Widget _numbers(BuildContext context, double price, double changeRate) {
+    final baseCurrency = exchange.baseCurrency;
+    final change = PriceSteps.change(
+      price,
+      changeRate,
+      exchange.priceStepsFor(entry.coin.tickSize),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            price <= 0 ? '-' : formatPrice(price, baseCurrency),
+            maxLines: 1,
+            style: Theme.of(
+              context,
+            ).textTheme.displaySmall?.copyWith(fontSize: 33, height: 1.15),
           ),
-          const SizedBox(height: 2),
-          if (notifier == null)
-            _Quote(
-              price: entry.price,
-              changeRate: entry.changeRate,
-              baseCurrency: baseCurrency,
-            )
-          else
-            ValueListenableBuilder<CoinRowState>(
-              valueListenable: notifier,
-              builder: (context, state, child) => _Quote(
-                price: state.price,
-                changeRate: state.changeRate,
-                baseCurrency: baseCurrency,
+        ),
+        const SizedBox(height: 2),
+        if (price > 0)
+          Row(
+            children: [
+              ProfitBadge(
+                value: changeRate,
+                text: formatChangeRate(changeRate),
+                fontSize: 13.5,
               ),
-            ),
-        ],
-      ),
+              const SizedBox(width: 8),
+              if (change != 0)
+                Flexible(
+                  child: NumericText(
+                    formatPriceChange(change, baseCurrency),
+                    weight: FontWeight.w700,
+                    color: context.profitColor(change),
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
 
-class _Quote extends StatelessWidget {
-  const _Quote({
-    required this.price,
-    required this.changeRate,
-    required this.baseCurrency,
-  });
+/// 화면 아래에 붙는 매도·매수 버튼. 라운드가 없으면 새 라운드 시작으로 바뀐다 — 시세 조회는
+/// 계속되고 **주문만** 막힌다.
+class _OrderBar extends StatelessWidget {
+  const _OrderBar({required this.failure, required this.onOrder});
 
-  final double price;
-  final double changeRate;
-  final String baseCurrency;
+  final OrderTargetFailure? failure;
+  final ValueChanged<Side> onOrder;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Flexible(
-          child: NumericText(
-            price <= 0
-                ? '-'
-                : '${getCurrencySymbol(baseCurrency)}'
-                      '${formatPrice(price, baseCurrency)}',
-            size: 24,
-            weight: FontWeight.w700,
-            color: context.profitColor(changeRate),
+    final colors = context.tryptoColors;
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(TryptoRadius.xxl),
           ),
+          side: BorderSide(color: colors.border),
         ),
-        const SizedBox(width: TryptoSpacing.sm),
-        ProfitBadge(
-          value: changeRate,
-          text: formatChangeRate(changeRate),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: failure == OrderTargetFailure.noRound
+              ? const _NoRound()
+              : _buttons(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _buttons(BuildContext context) {
+    final message = failure?.message;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (message != null) ...[
+          Text(
+            message,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.tryptoColors.negative,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Row(
+          children: [
+            Expanded(
+              flex: 10,
+              child: OutlinedButton(
+                style: TryptoButtons.large(null, height: 58),
+                onPressed: failure == null ? () => onOrder(Side.sell) : null,
+                child: const Text('매도'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 17,
+              child: FilledButton(
+                style: TryptoButtons.large(null, height: 58),
+                onPressed: failure == null ? () => onOrder(Side.buy) : null,
+                child: const Text('매수'),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class IntervalChips extends StatelessWidget {
-  const IntervalChips({
-    super.key,
-    required this.interval,
-    required this.onChanged,
-  });
-
-  final CandleInterval interval;
-  final ValueChanged<CandleInterval> onChanged;
+class _NoRound extends StatelessWidget {
+  const _NoRound();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final entry in candleIntervalSpecs.entries) ...[
-            ChoiceChip(
-              label: Text(entry.value.label),
-              selected: entry.key == interval,
-              labelStyle: TextStyle(
-                fontSize: 12,
-                fontWeight:
-                    entry.key == interval ? FontWeight.w700 : FontWeight.w600,
-                color: entry.key == interval
-                    ? context.tryptoColors.link
-                    : Theme.of(context).colorScheme.onSurface,
-              ),
-              onSelected: (_) => onChanged(entry.key),
+          Text(
+            '진행 중인 라운드가 없습니다',
+            style: textTheme.titleMedium?.copyWith(
+              fontSize: 19,
+              height: 1.4,
+              letterSpacing: -0.38,
             ),
-            const SizedBox(width: TryptoSpacing.xs),
-          ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '라운드를 시작하면 주문할 수 있습니다.',
+            style: textTheme.bodyMedium?.copyWith(
+              fontSize: 14.5,
+              height: 1.6,
+              fontWeight: FontWeight.w500,
+              color: context.tryptoColors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            style: TryptoButtons.large(null),
+            onPressed: () => context.go(Routes.roundNew),
+            child: const Text('새 라운드 시작'),
+          ),
         ],
       ),
     );

@@ -26,7 +26,7 @@ void main() {
   DateTime at(int minute, [int second = 0]) =>
       DateTime.utc(2026, 7, 15, 10, minute, second);
 
-  /// 10:00 ~ 11:29. 최초 표시 개수(1분봉 40개)보다 많아야 패닝할 여지가 생긴다.
+  /// 10:00 ~ 11:29. 최초 표시 개수(45개)보다 많아야 패닝할 여지가 생긴다.
   List<Candle> server() => [
     for (var minute = 0; minute < 90; minute++)
       Candle(
@@ -99,7 +99,7 @@ void main() {
     expect(repository.calls, 1);
     final painter = painterOf(tester);
     expect(painter.endIndex, 90);
-    expect(painter.startIndex, 50);
+    expect(painter.startIndex, 45);
     expect(painter.liveVisible, isFalse, reason: '실시간 봉이 아직 없다');
   });
 
@@ -166,15 +166,46 @@ void main() {
     expect(reconciled.startIndex, panned.startIndex);
   });
 
-  /// y축 라벨은 캔버스에 직접 그려지므로 위젯 트리에 남지 않는다. 표기 계약은 y축과 툴팁이
-  /// 함께 쓰는 이 함수에 고정한다(웹 `CandleChartPanel.formatAxisLabel`).
-  test('y축·툴팁 가격은 억·만 축약 없이 통화 기호를 붙인다', () {
-    expect(formatAxisLabel(163502000.0, 'KRW'), '₩163,502,000');
-    // 축약하면 사라지던 2천원 단위가 남는다.
-    expect(formatAxisLabel(2000.0, 'KRW'), '₩2,000');
-    // USDT 는 기호가 없고, 저가 코인의 소수점이 뭉개지지 않는다.
-    expect(formatAxisLabel(163.5, 'USDT'), '163.50');
-    expect(formatAxisLabel(0.0023, 'USDT'), '0.0023');
+  testWidgets('과거를 보는 동안에도 현재가 이름표는 따로 갱신된다', (tester) async {
+    await pumpChart(tester);
+
+    PriceAxisPainter tag() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<PriceAxisPainter>()
+        .single;
+
+    await tester.drag(find.byType(CandleChart), const Offset(200, 0));
+    await tester.pump();
+    store.ingest([tick(150, at(90, 5))]);
+    await tester.pump();
+
+    expect(painterOf(tester).liveVisible, isFalse);
+    expect(tag().price, 150);
+    expect(tag().lastY, isNotNull);
+
+    // 보이는 가격 범위를 벗어나면 그리지 않는다.
+    store.ingest([tick(5000, at(90, 6))]);
+    await tester.pump();
+    expect(tag().price, 5000);
+    expect(tag().lastY, isNull);
+  });
+
+  testWidgets('길게 누르는 동안에만 그 봉의 시세가 뜬다', (tester) async {
+    await pumpChart(tester);
+    expect(find.textContaining('시가'), findsNothing);
+
+    final press = await tester.startGesture(
+      tester.getCenter(find.byType(CandleChart)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    for (final label in ['시가', '고가', '저가', '종가']) {
+      expect(find.textContaining(label), findsOneWidget);
+    }
+
+    await press.up();
+    await tester.pump();
+    expect(find.textContaining('시가'), findsNothing);
   });
 
   testWidgets('재조회가 빈 배열을 주면 실시간 봉이 자리를 지킨다', (tester) async {

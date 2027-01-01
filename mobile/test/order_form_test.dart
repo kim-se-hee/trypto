@@ -206,13 +206,13 @@ void main() {
       expect(form.total, dec('95000'));
     });
 
-    test('지정가에서 총액을 넣으면 수량이 6자리로 따라온다', () {
+    test('지정가에서 총액을 넣으면 수량이 8자리로 따라온다', () {
       final form = OrderForm.empty(side: Side.buy)
           .withPrice(dec('95000000'), ctx())
           .withTotal(dec('100000'), ctx());
 
-      // 100,000 / 95,000,000 = 0.00105263… → 6자리 내림
-      expect(form.quantity, dec('0.001052'));
+      // 100,000 / 95,000,000 = 0.001052631… → 8자리 내림
+      expect(form.quantity, dec('0.00105263'));
     });
 
     test('총액으로 만든 수량은 언제나 총액 ÷ 가격 이하다', () {
@@ -347,8 +347,8 @@ void main() {
         orderType: OrderType.market,
       );
 
-      expect(buy.validate(ctx()), '주문 총액을 입력해 주세요.');
-      expect(sell.validate(ctx()), '주문 수량을 입력해 주세요.');
+      expect(buy.validate(ctx()), '총액을 입력해 주세요.');
+      expect(sell.validate(ctx()), '수량을 입력해 주세요.');
     });
 
     test('지정가는 가격이 없으면 막는다', () {
@@ -356,7 +356,7 @@ void main() {
         side: Side.buy,
       ).withQuantity(dec('0.001'), ctx());
 
-      expect(form.validate(ctx()), '지정가를 입력해 주세요.');
+      expect(form.validate(ctx()), '가격을 입력해 주세요.');
     });
 
     test('최소 주문 금액을 밑돌면 막는다 — KRW 5,000', () {
@@ -408,27 +408,6 @@ void main() {
       ).withQuantity(dec('0.6'), context);
 
       expect(form.validate(context), '보유 수량을 초과했습니다.');
-    });
-
-    test('예상 수수료는 주문 총액 × 거래소 수수료율이다', () {
-      final context = ctx();
-      final form = OrderForm.empty(
-        side: Side.buy,
-        orderType: OrderType.market,
-      ).withTotal(dec('1000000'), context);
-
-      // 업비트 0.05%
-      expect(form.feeOf(context), dec('500'));
-    });
-
-    test('빗썸은 0.25% 다 — 수수료율은 거래소마다 다르다', () {
-      final context = ctx(exchange: ExchangeIds.byId(ExchangeIds.bithumb)!);
-      final form = OrderForm.empty(
-        side: Side.buy,
-        orderType: OrderType.market,
-      ).withTotal(dec('1000000'), context);
-
-      expect(form.feeOf(context), dec('2500'));
     });
   });
 

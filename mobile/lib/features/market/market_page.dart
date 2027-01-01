@@ -10,13 +10,15 @@ import '../../core/format/formatters.dart';
 import '../../core/realtime/stomp_service.dart';
 import '../../core/realtime/ticker_store.dart';
 import '../../core/router/guard.dart';
+import '../../core/theme/edge_border.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
+import '../../core/widgets/app_logo.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/async_view.dart';
-import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/parachute.dart';
 import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../../models/round.dart';
@@ -25,7 +27,6 @@ import '../round/round_controller.dart';
 import 'coin_row.dart';
 import 'coin_search_field.dart';
 import 'market_controller.dart';
-import 'overview_cards.dart';
 
 /// 시세 변동에 따른 재정렬 캐던스. 사용자 조작(정렬키·필터·검색어·거래소)은 즉시 반영한다.
 /// 이 스로틀이 없으면 인덱스→심볼 매핑이 매 프레임 뒤집혀 심볼별 notifier 의 이득이 통째로
@@ -131,7 +132,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.tryptoColors;
     final exchange = ExchangeIds.byKey(
       GoRouterState.of(context).uri.queryParameters['exchange'],
     );
@@ -142,79 +143,120 @@ class _MarketPageState extends ConsumerState<MarketPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('코인 시세'),
+        title: const Row(
+          children: [
+            AppLogo(size: 32),
+            SizedBox(width: 9),
+            AppWordmark(size: 20),
+          ],
+        ),
         actions: const [ThemeToggle(), MypageButton()],
       ),
-      body: Column(
-        children: [
-          if (round == null)
-            const _RoundStartBanner()
-          else if (round.emergencyFundingLimit > 0)
-            _EmergencyBanner(round: round, exchange: exchange),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              TryptoSpacing.screen,
-              TryptoSpacing.md,
-              TryptoSpacing.screen,
-              TryptoSpacing.sm,
-            ),
-            child: Column(
-              children: [
-                CoinSearchField(
-                  controller: _search,
-                  onChanged: (query) =>
-                      setState(() => _view = _view.withQuery(query)),
-                ),
-                const SizedBox(height: TryptoSpacing.sm),
-                ExchangeSegment<int>(
-                  tone: SegmentTone.brand,
-                  items: [
-                    for (final item in ExchangeIds.all)
-                      SegmentItem(item.id, item.name),
-                  ],
-                  value: exchange.id,
-                  onChanged: (id) =>
-                      _switchExchange(ExchangeIds.byId(id) ?? exchange),
-                ),
-                const SizedBox(height: TryptoSpacing.sm),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${exchange.name} 기준 · ${exchange.baseCurrency} 마켓',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: TryptoSpacing.sm),
-                // 컨트롤 줄은 `AsyncView` 바깥이다. 로딩·오류에서도 필터 칩이 남아야 웹과
-                // 같다 — 웹의 필터 칩은 목록 상자가 아니라 상단 컨트롤 줄에 있다
-                // (`MarketPage.tsx` 의 Controls 묶음은 `loading` 분기 밖이다).
-                // 칩과 정렬을 두 줄로 나누면 그만큼 목록이 짧아진다. 폰에서는 "나머지 전부
-                // 코인 리스트"(계획서 §5.4)가 우선이므로 한 줄에 함께 둔다.
-                _ListControls(
-                  view: _view,
-                  onFilter: (filter) =>
-                      setState(() => _view = _view.withFilter(filter)),
-                  onSort: (key) => setState(() => _view = _view.sortBy(key)),
-                ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+        child: Column(
+          children: [
+            ExchangeSegment<int>(
+              tone: SegmentTone.brand,
+              height: 54,
+              fontSize: 16,
+              track: colors.card,
+              items: [
+                for (final item in ExchangeIds.all)
+                  SegmentItem(item.id, item.name),
               ],
+              value: exchange.id,
+              onChanged: (id) =>
+                  _switchExchange(ExchangeIds.byId(id) ?? exchange),
             ),
-          ),
-          Expanded(
-            child: AsyncView<List<CoinEntry>>(
-              value: coins,
-              onRetry: () => ref.invalidate(marketCoinsProvider(exchange.id)),
-              builder: (data) => _CoinList(
-                coins: data,
-                view: _view,
-                exchange: exchange,
-                onRefresh: () =>
-                    ref.refresh(marketCoinsProvider(exchange.id).future),
+            const SizedBox(height: 10),
+            if (round != null && round.emergencyFundingLimit > 0) ...[
+              _EmergencyBar(round: round, exchange: exchange),
+              const SizedBox(height: 10),
+            ],
+            Expanded(
+              child: _ListCard(
+                child: Column(
+                  children: [
+                    // 검색과 필터는 `AsyncView` 바깥이다. 로딩·오류에서도 남아야 한다.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: CoinSearchField(
+                              controller: _search,
+                              onChanged: (query) => setState(
+                                () => _view = _view.withQuery(query),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ExchangeSegment<MarketFilter>(
+                            fullWidth: false,
+                            fontSize: 14,
+                            items: [
+                              for (final filter in MarketFilter.values)
+                                SegmentItem(filter, filter.label),
+                            ],
+                            value: _view.filter,
+                            onChanged: (filter) => setState(
+                              () => _view = _view.withFilter(filter),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: AsyncView<List<CoinEntry>>(
+                        value: coins,
+                        onRetry: () =>
+                            ref.invalidate(marketCoinsProvider(exchange.id)),
+                        builder: (data) => _CoinList(
+                          coins: data,
+                          view: _view,
+                          exchange: exchange,
+                          onSort: (key) =>
+                              setState(() => _view = _view.sortBy(key)),
+                          onRefresh: () => ref.refresh(
+                            marketCoinsProvider(exchange.id).future,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 코인 목록 카드. 아래쪽은 메뉴에 이어 붙으므로 위쪽 모서리만 둥글린다.
+class _ListCard extends StatelessWidget {
+  const _ListCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tryptoColors;
+
+    return Material(
+      color: colors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(TryptoRadius.xl),
+        ),
+        side: BorderSide(color: colors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: child,
       ),
     );
   }
@@ -225,12 +267,14 @@ class _CoinList extends ConsumerStatefulWidget {
     required this.coins,
     required this.view,
     required this.exchange,
+    required this.onSort,
     required this.onRefresh,
   });
 
   final List<CoinEntry> coins;
   final MarketView view;
   final Exchange exchange;
+  final ValueChanged<MarketSortKey> onSort;
   final Future<void> Function() onRefresh;
 
   @override
@@ -293,33 +337,22 @@ class _CoinListState extends ConsumerState<_CoinList> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        OverviewCards(
-          coins: widget.coins,
-          store: _store,
-          baseCurrency: widget.exchange.baseCurrency,
-        ),
+        if (_rows.isNotEmpty)
+          _SortHeader(view: widget.view, onSort: widget.onSort),
         Expanded(
           child: RefreshIndicator(
             onRefresh: widget.onRefresh,
             child: _rows.isEmpty
-                // 빈 상태 문구는 남은 높이 **한가운데**에 둔다. 고정 여백으로 밀어내면
-                // 목록 영역이 낮은 기기에서 문구가 통째로 화면 밖으로 나간다. 웹도
-                // 문구를 192px 영역의 정중앙에 둔다(`CoinTable.tsx:172-175`).
-                ? LayoutBuilder(
-                    builder: (context, constraints) => ListView(
-                      // 목록이 비어도 당겨서 새로고침은 살아 있어야 한다. 내용이 뷰포트를
-                      // 넘지 않으면 기본 물리 엔진은 오버스크롤을 만들지 않는다.
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        SizedBox(
-                          height: constraints.maxHeight,
-                          child: const EmptyView(
-                            icon: LucideIcons.search,
-                            message: '검색 결과가 없습니다.',
-                          ),
-                        ),
-                      ],
-                    ),
+                // 목록이 비어도 당겨서 새로고침은 살아 있어야 한다. 내용이 뷰포트를 넘지
+                // 않으면 기본 물리 엔진은 오버스크롤을 만들지 않는다.
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      _NoCoins(
+                        exchange: widget.exchange,
+                        isSearching: widget.view.query.trim().isNotEmpty,
+                      ),
+                    ],
                   )
                 : ListView.builder(
                     controller: _scroll,
@@ -355,163 +388,217 @@ class _CoinListState extends ConsumerState<_CoinList> {
   }
 }
 
-/// 상승·하락 칩과 정렬 메뉴 한 줄. 목록과 함께 사라지면 안 되므로 `AsyncView` 바깥에 둔다.
-class _ListControls extends StatelessWidget {
-  const _ListControls({
-    required this.view,
-    required this.onFilter,
-    required this.onSort,
-  });
+/// 표 제목 줄. 누르면 그 칸으로 정렬한다.
+class _SortHeader extends StatelessWidget {
+  const _SortHeader({required this.view, required this.onSort});
 
   final MarketView view;
-  final ValueChanged<MarketFilter> onFilter;
   final ValueChanged<MarketSortKey> onSort;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    Widget cell(int flex, MarketSortKey key) => Expanded(
+      flex: flex,
+      child: _SortLabel(
+        sortKey: key,
+        isActive: view.sortKey == key,
+        descending: view.descending,
+        onTap: () => onSort(key),
+      ),
+    );
 
-    return Row(
-      children: [
-        for (final filter in MarketFilter.values) ...[
-          ChoiceChip(
-            label: Text(filter.label),
-            selected: view.filter == filter,
-            labelStyle: TextStyle(
-              fontSize: 12,
-              fontWeight: view.filter == filter
-                  ? FontWeight.w700
-                  : FontWeight.w600,
-              color: view.filter == filter
-                  ? context.tryptoColors.link
-                  : theme.colorScheme.onSurface,
-            ),
-            onSelected: (_) => onFilter(filter),
-          ),
-          const SizedBox(width: TryptoSpacing.xs),
+    return Container(
+      height: 30,
+      padding: kCoinRowPadding,
+      child: Row(
+        children: [
+          cell(CoinColumns.name, MarketSortKey.name),
+          cell(CoinColumns.price, MarketSortKey.price),
+          cell(CoinColumns.change, MarketSortKey.change),
+          cell(CoinColumns.volume, MarketSortKey.volume),
         ],
-        const Spacer(),
-        PopupMenuButton<MarketSortKey>(
-          tooltip: '정렬',
-          position: PopupMenuPosition.under,
-          onSelected: onSort,
-          itemBuilder: (context) => [
-            for (final key in MarketSortKey.values)
-              PopupMenuItem(
-                value: key,
-                child: Row(
-                  children: [
-                    Text(key.label),
-                    const Spacer(),
-                    if (view.sortKey == key)
-                      Icon(
-                        view.descending
-                            ? LucideIcons.arrowDown
-                            : LucideIcons.arrowUp,
-                        size: 14,
-                        color: context.tryptoColors.link,
-                      ),
-                  ],
-                ),
-              ),
-          ],
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(view.sortKey.label, style: theme.textTheme.labelMedium),
-              Icon(
-                view.descending ? LucideIcons.arrowDown : LucideIcons.arrowUp,
-                size: 14,
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// 사용 빈도(라운드당 최대 3회)에 비해 웹 카드는 자리를 너무 차지한다. 남은 횟수만 보여주는
-/// 접힌 배너로 줄이고 나머지는 바텀시트로 옮긴다(계획서 §4.6.1).
-class _EmergencyBanner extends StatelessWidget {
-  const _EmergencyBanner({required this.round, required this.exchange});
+class _SortLabel extends StatelessWidget {
+  const _SortLabel({
+    required this.sortKey,
+    required this.isActive,
+    required this.descending,
+    required this.onTap,
+  });
+
+  final MarketSortKey sortKey;
+  final bool isActive;
+  final bool descending;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tryptoColors;
+
+    return Semantics(
+      button: true,
+      selected: isActive,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Align(
+          alignment: sortKey == MarketSortKey.name
+              ? Alignment.centerLeft
+              : Alignment.centerRight,
+          // 화살표는 글자 밖에 띄워 제목과 아래 숫자의 끝을 맞춘다.
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Text(
+                sortKey.label,
+                maxLines: 1,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: isActive ? colors.foreground : colors.subtleForeground,
+                ),
+              ),
+              if (isActive)
+                Positioned(
+                  right: -11,
+                  top: 0,
+                  bottom: 0,
+                  child: Icon(
+                    descending ? LucideIcons.arrowDown : LucideIcons.arrowUp,
+                    size: 10,
+                    color: colors.link,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoCoins extends StatelessWidget {
+  const _NoCoins({required this.exchange, required this.isSearching});
+
+  final Exchange exchange;
+  final bool isSearching;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 76, 24, 24),
+      child: Column(
+        children: [
+          Text(
+            isSearching ? '검색 결과가 없습니다' : '보여 줄 코인이 없습니다',
+            style: textTheme.titleMedium,
+          ),
+          if (isSearching) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${exchange.name}에 있는 코인만 나옵니다.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: context.tryptoColors.mutedForeground,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 긴급 자금 투입. 라운드당 최대 3번이라 목록 위에 한 줄로만 둔다.
+class _EmergencyBar extends StatelessWidget {
+  const _EmergencyBar({required this.round, required this.exchange});
 
   final ActiveRound round;
   final Exchange exchange;
 
-  /// 웹 `canCharge` 와 같은 판별식이다(사양서 §4.5).
   bool get _canCharge =>
       round.status == RoundStatus.active && round.emergencyChargeCount > 0;
 
   Future<void> _open(BuildContext context) async {
-    final charged = await showEmergencyFundingSheet(context, exchange: exchange);
+    final charged = await showEmergencyFundingSheet(
+      context,
+      initialExchange: exchange,
+    );
     if (charged == null || !context.mounted) return;
     // 투입은 거래소 기축통화로 들어간다 — 바이낸스 투입을 원화로 알리면 안 된다.
     showAppSnackbar(
       context,
-      '${formatCurrency(charged.toDouble(), exchange.baseCurrency)}을 투입했습니다.',
+      '${formatCurrency(charged.amount.toDouble(), charged.baseCurrency)}을 '
+      '투입했습니다.',
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.tryptoColors;
 
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: TryptoSpacing.screen,
-        vertical: TryptoSpacing.sm,
+      padding: const EdgeInsets.fromLTRB(10, 8, 12, 11),
+      decoration: ShapeDecoration(
+        color: colors.highlightSoft,
+        shape: EdgeBorder(
+          radius: 22,
+          edgeColor: colors.highlightBorder,
+          edgeWidth: 3,
+          side: BorderSide(color: colors.highlightBorder),
+        ),
       ),
-      color: context.tryptoColors.warningSoft,
       child: Row(
         children: [
+          if (MediaQuery.sizeOf(context).width >= 340) ...[
+            const Parachute(width: 39, height: 50),
+            const SizedBox(width: 10),
+          ],
           Expanded(
-            child: Text(
-              _canCharge
-                  ? '긴급 자금 · 남은 횟수 ${round.emergencyChargeCount}회'
-                  : '긴급 자금 · 3회를 모두 사용했습니다',
-              style: theme.textTheme.labelLarge,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '긴급 자금 투입',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 16,
+                    height: 1.3,
+                  ),
+                ),
+                // 좁은 폰에서 금액과 '원' 사이가 끊기지 않도록 쉼표 뒤에서만 줄을 바꾼다.
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final text in [
+                      '1회 상한 ${formatGrouped(round.emergencyFundingLimit)}원,',
+                      '${round.emergencyChargeCount}회 남음',
+                    ])
+                      Text(
+                        text,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          letterSpacing: -0.25,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
+          const SizedBox(width: 10),
           FilledButton(
-            style: TryptoButtons.secondary(context),
+            style: TryptoButtons.highlight(context).copyWith(
+              minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+            ),
             onPressed: _canCharge ? () => _open(context) : null,
-            child: const Text('투입'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 라운드가 없어도 시세 조회는 계속된다 — 주문만 막힌다(사양서 §7.4.2). 하단 탭 바에 자리가
-/// 없으므로 웹 헤더의 "라운드 시작" 버튼을 이 배너가 대신한다.
-class _RoundStartBanner extends StatelessWidget {
-  const _RoundStartBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: TryptoSpacing.screen,
-        vertical: TryptoSpacing.md,
-      ),
-      color: context.tryptoColors.primarySoft,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '진행 중인 라운드가 없습니다.',
-              style: theme.textTheme.labelLarge,
-            ),
-          ),
-          FilledButton(
-            onPressed: () => context.go(Routes.roundNew),
-            child: const Text('라운드 시작'),
+            child: const Text('투입하기'),
           ),
         ],
       ),

@@ -8,11 +8,8 @@ import '../../models/enums.dart';
 import '../../models/order.dart';
 import 'order_target.dart';
 
-/// 수량 표시·연동 자릿수(사양서 §4.4.3). 서버는 8자리까지 받지만 웹과 같은 6자리로 맞춘다.
-const int kQuantityScale = 6;
-
-/// 서버 잔고 자릿수. 전량 매도가 실잔고와 정확히 일치하도록 제출 시에만 쓴다.
-const int kBalanceScale = 8;
+/// 수량 자릿수. 서버의 잔고와 주문 수량도 소수 8자리라, 여기서 더 자르면 전량 매도가 남는다.
+const int kQuantityScale = 8;
 
 /// 비율 버튼(§4.4.3).
 const List<int> kOrderRatios = [10, 25, 50, 100];
@@ -45,10 +42,7 @@ class OrderContext {
   String get baseCurrency => exchange.baseCurrency;
 
   /// 비어 있으면 가격 단위를 모르는 코인이라 `-`/`+` 버튼을 쓸 수 없다.
-  List<PriceStep> get priceSteps => switch (tickSize) {
-    final size? => [PriceStep(0, size)],
-    null => exchange.priceSteps,
-  };
+  List<PriceStep> get priceSteps => exchange.priceStepsFor(tickSize);
 
   /// KRW 는 정수, USDT 는 소수 2자리다. 웹은 통화와 무관하게 0자리로 뭉갠다.
   int get amountScale => baseCurrency == 'USDT' ? 2 : 0;
@@ -145,9 +139,6 @@ class OrderForm {
   /// 수량↔총액 연동은 지정가에서만 한다(§4.4.3).
   bool get linked => isLimit;
 
-  String get successMessage =>
-      isLimit ? '주문이 등록되었습니다.' : '주문이 체결되었습니다.';
-
   Decimal displayPrice(Decimal currentPrice) =>
       isLimit && price > Decimal.zero ? price : currentPrice;
 
@@ -213,28 +204,24 @@ class OrderForm {
       final capped = raw < cap ? raw : cap;
       return withTotal(capped.floor(scale: ctx.amountScale), ctx);
     }
-    // 전량 매도가 실잔고와 정확히 일치해야 하므로 표시 자릿수(6)가 아닌 잔고 자릿수(8)로 내린다.
     final raw = ctx.availableSell * ratio;
-    return withQuantity(raw.floor(scale: kBalanceScale), ctx);
+    return withQuantity(raw.floor(scale: kQuantityScale), ctx);
   }
 
-  /// 서버가 정산 기준으로 삼는 주문 금액. 수수료·최소 주문 검증과 예상 수수료가 이 값을 쓴다.
+  /// 서버가 정산 기준으로 삼는 주문 금액. 최소 주문 금액과 잔고 검증이 이 값을 쓴다.
   Decimal amountOf(OrderContext ctx) {
     if (isMarketBuy) return total;
     return _amountOf(quantity, displayPrice(ctx.currentPrice), ctx);
   }
-
-  /// 표시용 예상 수수료. 실제 수수료는 서버가 체결가로 계산한다(§4.4.5).
-  Decimal feeOf(OrderContext ctx) => ctx.feeOn(amountOf(ctx));
 
   /// 첫 실패 사유. null 이면 제출할 수 있다.
   ///
   /// 1~3 은 웹의 클라이언트 검증(§4.4.6)이고, 4~5 는 서버 `OrderAmountPolicy`·잔고 검사를
   /// 입력 단계로 당긴 것이다 — 웹은 여기서 400 을 받고 나서야 사용자에게 알린다.
   String? validate(OrderContext ctx) {
-    if (isMarketBuy && total <= Decimal.zero) return '주문 총액을 입력해 주세요.';
-    if (!isMarketBuy && quantity <= Decimal.zero) return '주문 수량을 입력해 주세요.';
-    if (isLimit && price <= Decimal.zero) return '지정가를 입력해 주세요.';
+    if (isMarketBuy && total <= Decimal.zero) return '총액을 입력해 주세요.';
+    if (!isMarketBuy && quantity <= Decimal.zero) return '수량을 입력해 주세요.';
+    if (isLimit && price <= Decimal.zero) return '가격을 입력해 주세요.';
 
     final amount = amountOf(ctx);
     if (amount < ctx.minOrderAmount) {

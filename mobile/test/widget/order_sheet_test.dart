@@ -10,7 +10,6 @@ import 'package:trypto/core/api/api_client.dart';
 import 'package:trypto/core/auth/session_store.dart';
 import 'package:trypto/core/realtime/stomp_service.dart';
 import 'package:trypto/features/market/coin_row.dart';
-import 'package:trypto/features/market/order_history_tab.dart';
 import 'package:trypto/features/market/order_sheet.dart';
 
 import '../support/fake_stomp.dart';
@@ -123,7 +122,7 @@ void main() {
           'exchange': 'UPBIT',
           'coin': 'BTC',
           'interval': '1d',
-          'limit': 90,
+          'limit': 180,
         },
       )
       ..onGet(
@@ -223,11 +222,26 @@ void main() {
         'exchange': exchangeCode,
         'coin': symbol,
         'interval': '1d',
-        'limit': 90,
+        'limit': 180,
       },
     );
     stubHistory('FILLED', [], walletId: walletId);
+    stubHistory('PENDING', [], walletId: walletId);
   }
+
+  Map<String, dynamic> pendingOrder(int orderId, double price) => {
+    'orderId': orderId,
+    'exchangeCoinId': 1,
+    'side': 'BUY',
+    'orderType': 'LIMIT',
+    'quantity': 0.001,
+    'filledPrice': null,
+    'price': price,
+    'orderAmount': null,
+    'fee': null,
+    'createdAt': '2026-07-15T10:00:00',
+    'filledAt': null,
+  };
 
   Future<void> openDetail(WidgetTester tester, {String? exchange}) async {
     // 기본 800×600 은 가로 화면이라 시트 안의 입력 칸이 뷰포트 밖으로 밀려 빌드되지 않는다.
@@ -261,7 +275,10 @@ void main() {
   }
 
   Future<void> openSheet(WidgetTester tester, String side) async {
-    await tester.tap(find.widgetWithText(FilledButton, side));
+    // 화면 아래의 매도는 테두리 버튼, 매수는 채운 버튼이다.
+    await tester.tap(
+      find.widgetWithText(side == '매수' ? FilledButton : OutlinedButton, side),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(OrderSheet), findsOneWidget);
   }
@@ -285,6 +302,7 @@ void main() {
 
   testWidgets('시트를 열면 지정가 칸이 현재가로 채워지고 오류 문구가 뜨지 않는다', (tester) async {
     stubHistory('FILLED', []);
+    stubHistory('PENDING', []);
     await openDetail(tester);
     await openSheet(tester, '매수');
 
@@ -295,7 +313,7 @@ void main() {
       '96,000,000',
     );
     // 프리필된 가격을 '손댄 것' 으로 세면 열자마자 붉은 문구가 뜬다.
-    expect(inSheet(find.text('주문 수량을 입력해 주세요.')), findsNothing);
+    expect(inSheet(find.text('수량을 입력해 주세요.')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -366,18 +384,19 @@ void main() {
 
   testWidgets('시장가 매수 — 수량 칸이 사라지고 바디에 volume 이 없다', (tester) async {
     stubHistory('FILLED', []);
+    stubHistory('PENDING', []);
     await openDetail(tester);
     await openSheet(tester, '매수');
 
     // 지정가(기본)에서는 가격·수량·총액 3칸이다.
-    expect(inSheet(find.text('주문 수량')), findsOneWidget);
-    expect(inSheet(find.text('주문 총액')), findsOneWidget);
+    expect(inSheet(find.text('수량')), findsOneWidget);
+    expect(inSheet(find.text('총액')), findsOneWidget);
 
     await tester.tap(inSheet(find.text('시장가')));
     await tester.pumpAndSettle();
 
-    expect(inSheet(find.text('주문 수량')), findsNothing);
-    expect(inSheet(find.text('주문 총액')), findsOneWidget);
+    expect(inSheet(find.text('수량')), findsNothing);
+    expect(inSheet(find.text('총액')), findsOneWidget);
     expect(inSheet(find.byType(TextField)), findsOneWidget);
 
     await tester.enterText(inSheet(find.byType(TextField)), '50000');
@@ -400,12 +419,18 @@ void main() {
       ),
     );
 
-    expect(find.text('주문이 체결되었습니다.'), findsOneWidget);
+    // 결과는 창 안에 남고, 창을 닫으면 내역이 체결 쪽을 보여 준다.
+    expect(inSheet(find.text('매수 주문이 체결되었습니다.')), findsOneWidget);
+    expect(
+      inSheet(find.text('0.00052 BTC, 체결가 96,000,000 KRW')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('지정가 매도 — 수량을 넣으면 총액이 따라오고 둘 다 전송된다', (tester) async {
     stubHistory('FILLED', []);
+    stubHistory('PENDING', []);
     await openDetail(tester);
     await openSheet(tester, '매도');
 
@@ -432,23 +457,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('거래내역 — 미체결 주문을 취소하면 목록에서 사라진다', (tester) async {
+  testWidgets('주문이 거절되면 창 안에 이유가 뜨고 입력은 그대로다', (tester) async {
     stubHistory('FILLED', []);
-    stubHistory('PENDING', [
-      {
-        'orderId': 77,
-        'exchangeCoinId': 1,
-        'side': 'BUY',
-        'orderType': 'LIMIT',
-        'quantity': 0.001,
-        'filledPrice': null,
-        'price': 90000000.0,
-        'orderAmount': null,
-        'fee': null,
-        'createdAt': '2026-07-15T10:00:00',
-        'filledAt': null,
-      },
-    ]);
+    stubHistory('PENDING', []);
+    adapter.onPost(
+      '/api/orders',
+      (server) => server.reply(400, {
+        'status': 400,
+        'code': 'INSUFFICIENT_BALANCE',
+        'message': '잔고가 부족합니다.',
+        'data': null,
+      }),
+      data: Matchers.any,
+    );
+    await openDetail(tester);
+    await openSheet(tester, '매수');
+    await tester.tap(inSheet(find.text('시장가')));
+    await tester.pumpAndSettle();
+    await tester.enterText(inSheet(find.byType(TextField)), '50000');
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet(find.widgetWithText(FilledButton, '매수')));
+    await tester.pumpAndSettle();
+
+    expect(inSheet(find.text('잔고가 부족합니다.')), findsOneWidget);
+    expect(priceText(tester), '50000');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('미체결 주문이 있으면 미체결부터 보이고 취소하면 목록에서 사라진다', (tester) async {
+    stubHistory('FILLED', []);
+    stubHistory('PENDING', [pendingOrder(77, 90000000)]);
     adapter.onPost(
       '/api/orders/77/cancel',
       (server) =>
@@ -457,14 +495,9 @@ void main() {
     );
 
     await openDetail(tester);
-    await tester.tap(find.text('거래내역'));
-    await tester.pumpAndSettle();
-    expect(find.byType(OrderHistoryTab), findsOneWidget);
-    expect(find.text('체결 내역이 없습니다.'), findsOneWidget);
-
-    await tester.tap(find.text('미체결'));
-    await tester.pumpAndSettle();
-    expect(find.text('대기'), findsOneWidget);
+    expect(find.text('미체결 1'), findsOneWidget);
+    expect(find.text('매수 90,000,000'), findsOneWidget);
+    expect(find.text('지정가, 0.00100000 BTC'), findsOneWidget);
 
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
@@ -473,8 +506,85 @@ void main() {
       (request) => request.path == '/api/orders/77/cancel',
     );
     expect((cancel.data as Map<String, dynamic>)['walletId'], 100);
+    // 마지막 주문을 취소해도 체결 쪽으로 넘어가지 않는다.
     expect(find.text('미체결 주문이 없습니다.'), findsOneWidget);
     expect(find.text('주문을 취소했습니다.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('미체결 주문이 없으면 체결부터 보인다', (tester) async {
+    stubHistory('PENDING', []);
+    stubHistory('FILLED', [
+      {
+        ...pendingOrder(70, 0),
+        'orderType': 'MARKET',
+        'price': null,
+        'filledPrice': 95000000.0,
+        'filledAt': '2026-07-15T10:05:00',
+      },
+    ]);
+
+    await openDetail(tester);
+    expect(find.text('매수 95,000,000'), findsOneWidget);
+    expect(find.text('시장가, 0.00100000 BTC'), findsOneWidget);
+    expect(find.text('취소'), findsNothing);
+
+    await tester.tap(find.text('미체결'));
+    await tester.pumpAndSettle();
+    expect(find.text('미체결 주문이 없습니다.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('아래로 내리면 다음 주문을 이어서 읽는다', (tester) async {
+    stubHistory('FILLED', []);
+    adapter
+      ..onGet(
+        '/api/orders',
+        (server) => server.reply(
+          200,
+          envelope({
+            'content': [
+              for (var i = 0; i < 20; i++) pendingOrder(200 - i, 90000000.0 + i),
+            ],
+            'nextCursor': 181,
+            'hasNext': true,
+          }),
+        ),
+        queryParameters: {
+          'walletId': 100,
+          'exchangeCoinId': 1,
+          'status': 'PENDING',
+          'size': 20,
+        },
+      )
+      ..onGet(
+        '/api/orders',
+        (server) => server.reply(
+          200,
+          envelope({
+            'content': [pendingOrder(150, 80000000)],
+            'nextCursor': null,
+            'hasNext': false,
+          }),
+        ),
+        queryParameters: {
+          'walletId': 100,
+          'exchangeCoinId': 1,
+          'status': 'PENDING',
+          'cursorOrderId': 181,
+          'size': 20,
+        },
+      );
+
+    await openDetail(tester);
+    expect(find.text('미체결 20+'), findsOneWidget);
+    expect(find.text('매수 80,000,000'), findsNothing);
+
+    await tester.drag(find.text('미체결 20+'), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+
+    expect(find.text('미체결 21'), findsOneWidget);
+    expect(find.text('매수 80,000,000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

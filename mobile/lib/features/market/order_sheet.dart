@@ -1,6 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,47 +13,37 @@ import '../../core/json/decimal_x.dart';
 import '../../core/realtime/ticker_store.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
-import '../../core/widgets/app_snackbar.dart';
+import '../../core/widgets/amount_field.dart';
 import '../../core/widgets/exchange_segment.dart';
-import '../../core/widgets/numeric_text.dart';
 import '../../models/enums.dart';
+import '../../models/order.dart';
 import 'market_controller.dart';
 import 'order_form.dart';
 import 'order_repository.dart';
 import 'order_target.dart';
 
-/// 주문 화면 전용 포맷. 공용 [formatPrice] 는 KRW 에서 소수 3자리라 1원 미만 코인의 지정가가
-/// 뭉개진다. 웹도 `OrderPanel.tsx` 안에 8자리 전용 포매터를 따로 둔 예외다.
-final NumberFormat _orderPrice = NumberFormat('#,##0.########', 'en_US');
+/// 입력칸에 넣는 숫자. 가격은 1원 미만 코인도 있으므로 소수 8자리까지 그대로 적는다.
+final NumberFormat _input = NumberFormat('#,##0.########', 'en_US');
+final NumberFormat _quantity = NumberFormat('#,##0.00000000', 'en_US');
 
-/// 주문 가능 수량은 웹과 같이 6자리다.
-final NumberFormat _orderQuantity = NumberFormat('#,##0.000000', 'en_US');
-
-/// 웹의 360px 고정 사이드바를 바텀시트로 옮긴 것(계획서 §4.6.1). 입력 3개 + 비율 버튼 + 안내가
-/// 세로로 길어 시트를 크게 연다.
+/// 코인 상세 위로 올라오는 주문 창.
 Future<void> showOrderSheet(
   BuildContext context, {
   required OrderTarget target,
   required CoinEntry entry,
   required Side side,
-  required VoidCallback onPlaced,
+  required ValueChanged<PlaceOrderResponse> onPlaced,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, controller) => OrderSheet(
-        target: target,
-        entry: entry,
-        initialSide: side,
-        scrollController: controller,
-        onPlaced: onPlaced,
-      ),
+    showDragHandle: false,
+    builder: (context) => OrderSheet(
+      target: target,
+      entry: entry,
+      initialSide: side,
+      onPlaced: onPlaced,
     ),
   );
 }
@@ -63,17 +54,15 @@ class OrderSheet extends ConsumerStatefulWidget {
     required this.target,
     required this.entry,
     required this.initialSide,
-    required this.scrollController,
     required this.onPlaced,
   });
 
   final OrderTarget target;
   final CoinEntry entry;
   final Side initialSide;
-  final ScrollController scrollController;
 
-  /// 체결 반영은 REST 재조회다(사양서 §4.4.8) — 거래내역·주문 가능 금액을 다시 읽게 한다.
-  final VoidCallback onPlaced;
+  /// 체결 반영은 REST 재조회다(사양서 §4.4.8) — 주문 내역을 다시 읽게 한다.
+  final ValueChanged<PlaceOrderResponse> onPlaced;
 
   @override
   ConsumerState<OrderSheet> createState() => _OrderSheetState();
@@ -97,6 +86,10 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   bool _loading = true;
   bool _submitting = false;
   String? _availabilityError;
+  String? _submitError;
+
+  /// 방금 넣은 주문의 결과. 매수와 매도를 바꾸거나 다시 주문하면 지운다.
+  PlaceOrderResponse? _placed;
 
   /// 프리필된 가격은 시세가 갱신되면 덮어쓰지만, 사용자가 만진 값은 그대로 둔다(웹 :253).
   bool _priceTouched = false;
@@ -171,7 +164,10 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   }
 
   void _apply(OrderForm next, {OrderField? edited}) {
-    setState(() => _form = next);
+    setState(() {
+      _form = next;
+      _submitError = null;
+    });
     // 사용자가 손대고 있는 칸의 텍스트는 건드리지 않는다. 커서가 튄다.
     if (edited != OrderField.price) _sync(_priceInput, _amountText(next.price));
     if (edited != OrderField.quantity) {
@@ -194,13 +190,12 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   }
 
   String _amountText(Decimal value) =>
-      value <= Decimal.zero ? '' : _orderPrice.format(value.toDouble());
+      value <= Decimal.zero ? '' : _input.format(value.toDouble());
 
   String _quantityText(Decimal value) =>
       value <= Decimal.zero ? '' : value.toString();
 
-  /// 프리필된 가격은 세지 않는다 — 세면 시트를 열자마자 "주문 수량을 입력해 주세요." 가
-  /// 붉게 뜬다. 웹은 제출 전까지 아무 문구도 띄우지 않는다.
+  /// 프리필된 가격은 세지 않는다 — 세면 창을 열자마자 "수량을 입력해 주세요." 가 붉게 뜬다.
   bool get _touched =>
       _priceTouched ||
       _form.quantity > Decimal.zero ||
@@ -220,9 +215,13 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
     final form = _form;
     if (_submitting || form.validate(_ctx) != null) return;
 
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _submitError = null;
+      _placed = null;
+    });
     try {
-      await ref
+      final order = await ref
           .read(orderRepositoryProvider)
           .placeOrder(
             form.toRequest(
@@ -231,14 +230,14 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
             ),
           );
       if (!mounted) return;
-      showAppSnackbar(context, form.successMessage);
       _clientOrderId = const Uuid().v4();
       _reset();
-      widget.onPlaced();
+      setState(() => _placed = order);
+      widget.onPlaced(order);
       await _loadAvailability();
     } on ApiException catch (error) {
       // 키를 바꾸지 않는다. 같은 주문을 다시 눌렀을 때 서버가 중복을 걸러야 한다.
-      if (mounted) showAppSnackbar(context, error.userMessage, isError: true);
+      if (mounted) setState(() => _submitError = error.userMessage);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -247,466 +246,430 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   @override
   Widget build(BuildContext context) {
     final ctx = _ctx;
-    final error = _form.validate(ctx);
-    final buy = _form.side == Side.buy;
+    final isBuy = _form.side == Side.buy;
+    final invalid = _form.validate(ctx);
+    final error =
+        _submitError ?? _availabilityError ?? (_touched ? invalid : null);
+    final media = MediaQuery.of(context);
+    const gap = SizedBox(height: 9);
 
-    // 시트가 자체 ScaffoldMessenger 를 갖는다. 바깥 Scaffold 의 스낵바는 시트 뒤로 가려진다.
-    return ScaffoldMessenger(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
+    final ratios = _Ratios(
+      onSelected: _loading
+          ? null
+          : (ratio) => _apply(_form.applyRatio(ratio, _ctx)),
+    );
+    final total = AmountField(
+      label: '총액',
+      unit: ctx.baseCurrency,
+      controller: _totalInput,
+      onChanged: (text) => _apply(
+        _form.withTotal(parseAmountInput(text), _ctx),
+        edited: OrderField.total,
+      ),
+    );
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        20,
+        18,
+        media.viewInsets.bottom + math.max(18, media.padding.bottom),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _title(ctx),
+          const SizedBox(height: 12),
+          ExchangeSegment<Side>(
+            height: 52,
+            fontSize: 17,
+            items: const [
+              SegmentItem(Side.buy, '매수', tone: SegmentTone.primary),
+              SegmentItem(Side.sell, '매도', tone: SegmentTone.destructive),
+            ],
+            value: _form.side,
+            // 매수와 매도를 바꾸면 세 입력이 비므로 가격도 현재가로 다시 채운다.
+            onChanged: (side) {
+              _priceTouched = false;
+              _placed = null;
+              _apply(_form.withSide(side).withPrice(_currentPrice, _ctx));
+            },
           ),
-          child: Column(
+          gap,
+          ExchangeSegment<OrderType>(
+            items: const [
+              SegmentItem(OrderType.limit, '지정가'),
+              SegmentItem(OrderType.market, '시장가'),
+            ],
+            value: _form.orderType,
+            onChanged: (type) => _apply(_form.withOrderType(type, _ctx)),
+          ),
+          gap,
+          _available(ctx),
+          gap,
+          _priceField(ctx),
+          gap,
+          if (_form.showsQuantity) ...[
+            AmountField(
+              label: '수량',
+              unit: widget.entry.symbol,
+              controller: _quantityInput,
+              onChanged: (text) => _apply(
+                _form.withQuantity(parseAmountInput(text), _ctx),
+                edited: OrderField.quantity,
+              ),
+            ),
+            gap,
+            ratios,
+            if (_form.showsTotal) ...[gap, total],
+          ] else ...[
+            total,
+            gap,
+            ratios,
+          ],
+          gap,
+          _notice(ctx),
+          if (error != null) ...[
+            gap,
+            Text(
+              error,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: context.tryptoColors.negative,
+              ),
+            ),
+          ],
+          if (_placed case final order?) ...[
+            gap,
+            _PlacedNotice(
+              order: order,
+              symbol: widget.entry.symbol,
+              baseCurrency: ctx.baseCurrency,
+            ),
+          ],
+          const SizedBox(height: 18),
+          Row(
             children: [
               Expanded(
-                child: ListView(
-                  controller: widget.scrollController,
-                  padding: const EdgeInsets.fromLTRB(
-                    TryptoSpacing.screen,
-                    0,
-                    TryptoSpacing.screen,
-                    TryptoSpacing.lg,
+                flex: 10,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 56),
+                    textStyle: Theme.of(context).textTheme.titleMedium,
                   ),
-                  children: [
-                    _header(ctx),
-                    const SizedBox(height: TryptoSpacing.md),
-                    ExchangeSegment<Side>(
-                      items: const [
-                        SegmentItem(Side.buy, '매수', tone: SegmentTone.primary),
-                        SegmentItem(Side.sell, '매도', tone: SegmentTone.destructive),
-                      ],
-                      value: _form.side,
-                      // 탭을 바꾸면 세 입력이 비므로 가격도 현재가로 다시 채운다(웹 :257-263).
-                      onChanged: (side) {
-                        _priceTouched = false;
-                        _apply(
-                          _form.withSide(side).withPrice(_currentPrice, ctx),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: TryptoSpacing.sm),
-                    ExchangeSegment<OrderType>(
-                      items: const [
-                        SegmentItem(OrderType.limit, '지정가'),
-                        SegmentItem(OrderType.market, '시장가'),
-                      ],
-                      value: _form.orderType,
-                      onChanged: (type) =>
-                          _apply(_form.withOrderType(type, ctx)),
-                    ),
-                    const SizedBox(height: TryptoSpacing.md),
-                    _available(ctx),
-                    const SizedBox(height: TryptoSpacing.md),
-                    _priceField(ctx),
-                    if (_form.showsQuantity) ...[
-                      const SizedBox(height: TryptoSpacing.md),
-                      _OrderField(
-                        label: '주문 수량',
-                        suffix: widget.entry.symbol,
-                        controller: _quantityInput,
-                        onChanged: (text) => _apply(
-                          _form.withQuantity(parseAmountInput(text), ctx),
-                          edited: OrderField.quantity,
-                        ),
-                      ),
-                    ],
-                    if (_form.showsTotal) ...[
-                      const SizedBox(height: TryptoSpacing.md),
-                      _OrderField(
-                        label: '주문 총액',
-                        suffix: ctx.baseCurrency,
-                        controller: _totalInput,
-                        onChanged: (text) => _apply(
-                          _form.withTotal(parseAmountInput(text), ctx),
-                          edited: OrderField.total,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: TryptoSpacing.md),
-                    _ratios(ctx),
-                    const SizedBox(height: TryptoSpacing.md),
-                    _notice(ctx),
-                  ],
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('닫기'),
                 ),
               ),
-              _footer(ctx, error: error, buy: buy),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 22,
+                child: FilledButton(
+                  style: TryptoButtons.large(
+                    isBuy ? null : TryptoButtons.destructive(context),
+                  ),
+                  onPressed: invalid == null && !_loading && !_submitting
+                      ? _submit
+                      : null,
+                  child: Text(isBuy ? '매수' : '매도'),
+                ),
+              ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _header(OrderContext ctx) {
-    final theme = Theme.of(context);
+  /// 티커가 있으면 실시간 현재가로, 없으면 조회 응답의 현재가로 그린다.
+  Widget _livePrice(Widget Function(double price) builder) {
     final row = ref.watch(tickerStoreProvider).row(widget.entry.symbol);
-
-    Widget price(double value) => NumericText(
-      value <= 0
-          ? '-'
-          : '${getCurrencySymbol(ctx.baseCurrency)}'
-                '${formatPrice(value, ctx.baseCurrency)}',
-      size: 18,
-      weight: FontWeight.w700,
+    if (row == null) return builder(_restPrice.toDouble());
+    return ValueListenableBuilder<CoinRowState>(
+      valueListenable: row,
+      builder: (context, state, child) =>
+          builder(state.price > 0 ? state.price : _restPrice.toDouble()),
     );
+  }
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.entry.symbol, style: TryptoText.symbol),
-              const SizedBox(height: 2),
-              Text(
-                '${widget.entry.name} · ${ctx.exchange.name}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+  Widget _title(OrderContext ctx) {
+    final textTheme = Theme.of(context).textTheme;
+    final colors = context.tryptoColors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Text(
+              widget.entry.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                letterSpacing: -0.36,
               ),
-            ],
+            ),
           ),
-        ),
-        if (row == null)
-          price(_restPrice.toDouble())
-        else
-          ValueListenableBuilder<CoinRowState>(
-            valueListenable: row,
-            builder: (context, state, child) => price(state.price),
+          const SizedBox(width: 8),
+          _livePrice(
+            (price) => Text(
+              '${price <= 0 ? '-' : formatPrice(price, ctx.baseCurrency)} '
+              '${ctx.baseCurrency}',
+              style: TryptoText.numeric(
+                size: 15,
+                color: colors.mutedForeground,
+              ),
+            ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _available(OrderContext ctx) {
-    final theme = Theme.of(context);
-    final buy = _form.side == Side.buy;
-    final error = _availabilityError;
-    // 내림한 뒤에 포매터에 넣는다. 순서를 바꾸면 포매터가 반올림해 실잔고보다 커 보인다(웹 :629).
-    final floored = buy
-        ? _availableBuy.floor()
-        : _availableSell.floor(scale: kQuantityScale);
-    final available = buy
-        ? '${formatGrouped(floored.toDouble())} ${ctx.baseCurrency}'
-        : '${_orderQuantity.format(floored.toDouble())} '
-              '${widget.entry.symbol}';
+    final colors = context.tryptoColors;
+    final isBuy = _form.side == Side.buy;
+    // 내림한 뒤에 포매터에 넣는다. 순서를 바꾸면 포매터가 반올림해 실잔고보다 커 보인다.
+    final amount = isBuy
+        ? _amountOf(_availableBuy.floor(scale: ctx.amountScale), ctx)
+        : _quantity.format(
+            _availableSell.floor(scale: kQuantityScale).toDouble(),
+          );
 
-    return Container(
-      padding: const EdgeInsets.all(TryptoSpacing.md),
-      decoration: BoxDecoration(
-        color: context.tryptoColors.muted,
-        borderRadius: BorderRadius.circular(TryptoRadius.md),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Row(
         children: [
           Text(
-            buy ? '주문 가능 금액' : '주문 가능 수량',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            '주문 가능',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
           ),
           const Spacer(),
-          if (_loading)
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else if (error != null)
-            Flexible(
-              child: Text(
-                error,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.error,
+          Text.rich(
+            TextSpan(
+              text: _loading ? '-' : amount,
+              children: [
+                TextSpan(
+                  text: ' ${isBuy ? ctx.baseCurrency : widget.entry.symbol}',
+                  style: TryptoText.numeric(
+                    size: 12,
+                    color: colors.subtleForeground,
+                  ),
                 ),
-              ),
-            )
-          else
-            NumericText(available),
+              ],
+            ),
+            style: TryptoText.numeric(size: 15, weight: FontWeight.w700),
+          ),
         ],
       ),
     );
   }
 
-  Widget _priceField(OrderContext ctx) {
-    final canStep = ctx.priceSteps.isNotEmpty;
+  String _amountOf(Decimal value, OrderContext ctx) => ctx.amountScale == 0
+      ? formatGrouped(value.toDouble())
+      : value.toDouble().toStringAsFixed(ctx.amountScale).replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+\.)'),
+          (match) => '${match[1]},',
+        );
 
-    // 시장가는 가격 칸이 현재가로 고정되고 비활성이다(사양서 §4.4.2).
+  Widget _priceField(OrderContext ctx) {
+    // 시장가는 가격을 고칠 수 없고 현재가를 보여 주기만 한다(사양서 §4.4.2).
     if (!_form.priceEditable) {
-      return _FixedPriceField(
-        text: _orderPrice.format(ctx.currentPrice.toDouble()),
-        suffix: ctx.baseCurrency,
+      return _livePrice(
+        (price) => FixedField(
+          label: '가격',
+          value: price <= 0 ? '-' : _input.format(price),
+          unit: '현재가',
+        ),
       );
     }
 
-    return _OrderField(
-      label: '지정가',
-      suffix: ctx.baseCurrency,
+    Widget stepButton(int direction, IconData icon, String tooltip) => Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: _StepButton(
+        icon: icon,
+        tooltip: tooltip,
+        onPressed: ctx.priceSteps.isEmpty
+            ? null
+            : () => _stepPrice(direction, _ctx),
+      ),
+    );
+
+    return AmountField(
+      label: '가격',
       controller: _priceInput,
       onChanged: (text) {
         _priceTouched = true;
         _apply(
-          _form.withPrice(parseAmountInput(text), ctx),
+          _form.withPrice(parseAmountInput(text), _ctx),
           edited: OrderField.price,
         );
       },
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      trailing: Padding(
+        padding: const EdgeInsets.only(right: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            stepButton(-1, LucideIcons.minus, '가격 내리기'),
+            stepButton(1, LucideIcons.plus, '가격 올리기'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 수수료율과 최소 주문 금액은 거래소별 실제 값이다.
+  Widget _notice(OrderContext ctx) {
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w500,
+      color: context.tryptoColors.mutedForeground,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Row(
         children: [
-          IconButton.outlined(
-            icon: const Icon(LucideIcons.minus, size: 14),
-            onPressed: canStep ? () => _stepPrice(-1, ctx) : null,
+          Text(
+            '수수료 ${formatGrouped(ctx.exchange.feeRate * 100)}%',
+            style: style,
           ),
-          const SizedBox(width: TryptoSpacing.xs),
-          IconButton.outlined(
-            icon: const Icon(LucideIcons.plus, size: 14),
-            onPressed: canStep ? () => _stepPrice(1, ctx) : null,
+          const Spacer(),
+          Text(
+            '최소 주문 ${formatGrouped(ctx.exchange.minOrderAmount)} '
+            '${ctx.baseCurrency}',
+            style: style,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _ratios(OrderContext ctx) {
+/// 잔고의 몇 퍼센트를 쓸지 고르는 버튼.
+class _Ratios extends StatelessWidget {
+  const _Ratios({required this.onSelected});
+
+  final ValueChanged<int>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TryptoButtons.secondary(context).copyWith(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      shape: const WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
+      ),
+    );
+
     return Row(
       children: [
         for (final ratio in kOrderRatios) ...[
+          if (ratio != kOrderRatios.first) const SizedBox(width: 6),
           Expanded(
-            child: OutlinedButton(
-              onPressed: _loading
-                  ? null
-                  : () => _apply(_form.applyRatio(ratio, ctx)),
+            child: FilledButton(
+              style: style,
+              onPressed: onSelected == null ? null : () => onSelected!(ratio),
               child: Text('$ratio%'),
             ),
           ),
-          if (ratio != kOrderRatios.last) const SizedBox(width: TryptoSpacing.xs),
         ],
-      ],
-    );
-  }
-
-  /// 수수료율·최소 주문 금액은 **거래소별 실제 값**이다. 웹은 둘 다 하드코딩이라 바이낸스에서도
-  /// `0.05%` / `최소 주문 5,000 USDT` 로 나온다(사양서 §4.4.5).
-  Widget _notice(OrderContext ctx) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.labelMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final fee = ctx.exchange.feeRate * 100;
-
-    return Column(
-      children: [
-        Row(
-          children: [
-            Text('예상 수수료', style: style),
-            const Spacer(),
-            NumericText(
-              '${ctx.amountLabel(_form.feeOf(ctx))} '
-              '(${fee.toStringAsFixed(2)}%)',
-              size: 12,
-              weight: FontWeight.w500,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-        const SizedBox(height: TryptoSpacing.xs),
-        Row(
-          children: [
-            Text('최소 주문 금액', style: style),
-            const Spacer(),
-            NumericText(
-              ctx.amountLabel(ctx.minOrderAmount),
-              size: 12,
-              weight: FontWeight.w500,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _footer(OrderContext ctx, {required String? error, required bool buy}) {
-    final theme = Theme.of(context);
-    final ready = error == null && !_loading;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        TryptoSpacing.screen,
-        TryptoSpacing.md,
-        TryptoSpacing.screen,
-        TryptoSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: context.tryptoColors.card,
-        border: Border(top: BorderSide(color: context.tryptoColors.border)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 아무것도 입력하지 않은 첫 화면에서 "수량을 입력해 주세요" 를 붉게 띄우지 않는다.
-          if (error != null && _touched) ...[
-            Text(
-              error,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-            const SizedBox(height: TryptoSpacing.sm),
-          ],
-          Row(
-            children: [
-              TextButton(
-                onPressed: _submitting ? null : _reset,
-                child: const Text('초기화'),
-              ),
-              const SizedBox(width: TryptoSpacing.sm),
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    style: buy ? null : TryptoButtons.destructive(context),
-                    onPressed: ready && !_submitting ? _submit : null,
-                    child: _submitting
-                        ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: buy
-                                  ? context.tryptoColors.onPrimary
-                                  : context.tryptoColors.onDestructive,
-                            ),
-                          )
-                        : Text(buy ? '매수' : '매도'),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 시장가의 가격 칸. `TextField` 를 비활성으로 두면 build 마다 컨트롤러를 새로 만들어야 한다.
-class _FixedPriceField extends StatelessWidget {
-  const _FixedPriceField({required this.text, required this.suffix});
-
-  final String text;
-  final String suffix;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '주문 가격 (현재가)',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: TryptoSpacing.xs),
-        Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(TryptoRadius.md),
-            border: Border.all(
-              color: context.tryptoColors.muted.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              NumericText(
-                text,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: TryptoSpacing.xs),
-              Text(
-                suffix,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
 }
 
-class _OrderField extends StatelessWidget {
-  const _OrderField({
-    required this.label,
-    required this.suffix,
-    required this.controller,
-    required this.onChanged,
-    this.trailing,
+class _StepButton extends StatelessWidget {
+  const _StepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
   });
 
-  final String label;
-  final String suffix;
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-  final Widget? trailing;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.tryptoColors;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+    return IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon, size: 16),
+      style: IconButton.styleFrom(
+        backgroundColor: colors.segment,
+        foregroundColor: colors.link,
+        disabledBackgroundColor: colors.segment.withValues(alpha: 0.4),
+        disabledForegroundColor: colors.link.withValues(alpha: 0.4),
+        fixedSize: const Size.square(40),
+        minimumSize: const Size.square(40),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(11)),
         ),
-        const SizedBox(height: TryptoSpacing.xs),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onChanged: onChanged,
-                textAlign: TextAlign.right,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                style: TryptoText.numeric(size: 16),
-                decoration: InputDecoration(
-                  hintText: '0',
-                  suffixText: suffix,
-                  suffixStyle: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+      ),
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// 방금 넣은 주문의 결과.
+class _PlacedNotice extends StatelessWidget {
+  const _PlacedNotice({
+    required this.order,
+    required this.symbol,
+    required this.baseCurrency,
+  });
+
+  final PlaceOrderResponse order;
+  final String symbol;
+  final String baseCurrency;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colors = context.tryptoColors;
+    final isFilled = order.status == OrderStatus.filled;
+    final price = order.filledPrice ?? order.price ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.primarySoft,
+        borderRadius: BorderRadius.circular(TryptoRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${order.side == Side.buy ? '매수' : '매도'} 주문이 '
+            '${isFilled ? '체결' : '등록'}되었습니다.',
+            style: textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.onPrimarySoft,
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: TryptoSpacing.sm),
-              trailing!,
-            ],
-          ],
-        ),
-      ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${_input.format(order.quantity)} $symbol, '
+            '${isFilled ? '체결가' : '지정가'} ${_input.format(price)} '
+            '$baseCurrency',
+            style: textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: colors.onPrimarySoft,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

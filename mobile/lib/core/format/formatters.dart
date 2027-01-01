@@ -176,13 +176,6 @@ String formatProfitPercent(double percent) {
   return '$sign${percent.toStringAsFixed(2)}%';
 }
 
-/// 통화 기호. USDT 는 빈 문자열이다. §8.5.10
-String getCurrencySymbol(String baseCurrency) => switch (baseCurrency) {
-  'KRW' => '₩',
-  'SOL' => '◎',
-  _ => '',
-};
-
 /// 소액 자산 필터 기준값. §8.5.11
 const Map<String, double> smallAmountThresholds = {'KRW': 1000, 'USDT': 1};
 

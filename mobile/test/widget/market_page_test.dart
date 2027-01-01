@@ -10,7 +10,6 @@ import 'package:trypto/core/auth/session_store.dart';
 import 'package:trypto/core/realtime/stomp_service.dart';
 import 'package:trypto/features/market/coin_row.dart';
 import 'package:trypto/features/market/coin_search_field.dart';
-import 'package:trypto/features/market/market_controller.dart';
 import 'package:trypto/features/market/market_page.dart';
 
 import '../support/fake_stomp.dart';
@@ -182,45 +181,15 @@ void main() {
     await tester.enterText(find.byType(CoinSearchField), 'XRP');
     await tester.pumpAndSettle();
 
-    // 현재가·전일대비(가격 0) + 거래대금(0) = 3칸. 주요 코인 카드(BTC/ETH/SOL)는 모두
-    // 시세가 있어 `-` 를 내지 않는다.
+    // 현재가·전일대비(가격 0) + 거래대금(0) = 3칸. 등락률을 0.00% 로 적으면 실제로 0 인
+    // 코인과 구분되지 않는다.
     expect(renderedSymbols(tester), ['XRP']);
     expect(find.text('-'), findsNWidgets(3));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('시세를 받지 못한 코인은 주요 코인 카드에서도 가격·등락률이 - 다', (tester) async {
-    // 나중에 등록한 경로가 이긴다. BTC 만 시세가 빈 짧은 목록으로 바꾼다.
-    adapter.onGet(
-      '/api/exchanges/1/coins',
-      (server) => server.reply(
-        200,
-        envelope([
-          coin(1, 'BTC', '비트코인', price: 0, changeRate: 0, volume: 0),
-          coin(
-            2,
-            'ETH',
-            '이더리움',
-            price: 5300000,
-            changeRate: -0.004,
-            volume: 5e11,
-          ),
-        ]),
-      ),
-    );
-
-    await boot(tester);
-    await tester.pumpAndSettle();
-
-    // BTC 카드(가격·등락률 2칸) + BTC 행(현재가·전일대비·거래대금 3칸) = 5칸.
-    // 등락률을 0.00% 로 찍으면 실제로 0 인 코인과 구분되지 않는다.
-    expect(renderedSymbols(tester), ['ETH', 'BTC']);
-    expect(find.text('-'), findsNWidgets(5));
     expect(find.text('0.00%'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('목록을 불러오는 동안에도 필터 칩은 남는다', (tester) async {
+  testWidgets('목록을 불러오는 동안에도 필터는 남는다', (tester) async {
     adapter.onGet(
       '/api/exchanges/1/coins',
       (server) => server.reply(
@@ -238,7 +207,7 @@ void main() {
     expect(find.byType(MarketPage), findsOneWidget);
     expect(find.byType(CoinRow), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsWidgets);
-    expect(find.widgetWithText(ChoiceChip, '하락'), findsOneWidget);
+    expect(find.text('하락'), findsOneWidget);
 
     // 대기 중인 타이머를 남기면 테스트가 실패한다.
     await tester.pump(const Duration(seconds: 3));
@@ -246,7 +215,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('목록 조회가 실패해도 필터 칩은 남는다', (tester) async {
+  testWidgets('목록 조회가 실패해도 필터는 남는다', (tester) async {
     adapter.onGet(
       '/api/exchanges/1/coins',
       (server) => server.reply(500, {
@@ -264,7 +233,7 @@ void main() {
     expect(find.byType(CoinRow), findsNothing);
     expect(find.text('일시적인 오류입니다.'), findsOneWidget);
     expect(find.text('다시 시도'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '하락'), findsOneWidget);
+    expect(find.text('하락'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -285,14 +254,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CoinRow), findsNothing);
-    expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+    expect(find.text('검색 결과가 없습니다'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('하락 필터는 내린 코인만 남긴다', (tester) async {
     await pumpMarket(tester);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '하락'));
+    await tester.tap(find.text('하락'));
     await tester.pumpAndSettle();
 
     final symbols = renderedSymbols(tester);
@@ -302,20 +271,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('정렬 키를 바꾸면 목록 순서가 바뀐다', (tester) async {
+  testWidgets('표 제목을 누르면 그 칸으로 정렬된다', (tester) async {
     await pumpMarket(tester);
 
-    await tester.tap(find.byType(PopupMenuButton<MarketSortKey>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('현재가').last);
+    await tester.tap(find.text('현재가'));
     await tester.pumpAndSettle();
 
     expect(renderedSymbols(tester).first, 'BTC');
 
-    // 같은 키를 다시 누르면 방향만 뒤집는다 → 최저가가 맨 위로 온다.
-    await tester.tap(find.byType(PopupMenuButton<MarketSortKey>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('현재가').last);
+    // 같은 제목을 다시 누르면 방향만 뒤집는다 → 최저가가 맨 위로 온다.
+    await tester.tap(find.text('현재가'));
     await tester.pumpAndSettle();
 
     expect(renderedSymbols(tester).first, 'XRP');
@@ -340,8 +305,8 @@ void main() {
     );
     await tester.pump();
 
-    // 숫자는 그 프레임에 바뀐다. 목록 행과 주요 코인 카드가 같은 notifier 를 구독한다.
-    expect(find.text('₩5,555,555'), findsNWidgets(2));
+    // 숫자는 그 프레임에 바뀐다.
+    expect(find.text('5,555,555'), findsOneWidget);
     // 자리는 아직 바뀌지 않는다 — 초당 60번 자리를 바꾸는 목록은 읽을 수 없다.
     expect(renderedSymbols(tester).take(2).toList(), ['BTC', 'ETH']);
 

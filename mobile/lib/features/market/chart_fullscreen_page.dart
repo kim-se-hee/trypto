@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/exchanges.dart';
 import '../../core/theme/theme.dart';
 import '../../models/enums.dart';
 import 'candle_chart.dart';
-import 'coin_detail_page.dart';
+import 'interval_segment.dart';
 import 'live_candles.dart';
 
 /// 가로 풀스크린. 같은 [CandleRequest] 를 쓰면 코인 상세와 **같은 `LiveCandleFolder`** 를
@@ -58,17 +59,30 @@ class _ChartFullscreenPageState extends ConsumerState<ChartFullscreenPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.symbol} · ${exchange.name}'),
+        leadingWidth: 46,
+        titleSpacing: 0,
+        leading: IconButton(
+          tooltip: '뒤로',
+          icon: const Icon(LucideIcons.chevronLeft, size: 28),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text('${widget.symbol}/${exchange.baseCurrency}'),
         titleTextStyle: Theme.of(context).textTheme.titleMedium,
       ),
       body: SafeArea(
+        minimum: const EdgeInsets.only(left: TryptoSpacing.screen),
         child: Column(
           children: [
-            IntervalChips(
-              interval: _interval,
-              onChanged: (interval) => setState(() => _interval = interval),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TryptoSpacing.screen,
+              ),
+              child: IntervalSegment(
+                interval: _interval,
+                onChanged: (interval) => setState(() => _interval = interval),
+              ),
             ),
-            const SizedBox(height: TryptoSpacing.xs),
+            const SizedBox(height: TryptoSpacing.sm),
             Expanded(
               child: RepaintBoundary(
                 child: CandleChart(
@@ -78,6 +92,7 @@ class _ChartFullscreenPageState extends ConsumerState<ChartFullscreenPage> {
                 ),
               ),
             ),
+            const SizedBox(height: TryptoSpacing.sm),
           ],
         ),
       ),
