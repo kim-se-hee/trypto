@@ -49,6 +49,25 @@ class TransferTest {
         }
     }
 
+    @Nested
+    @DisplayName("상대 지갑 판정 (resolveCounterpartWalletId)")
+    class ResolveCounterpartWalletIdTest {
+
+        private final Transfer transfer = Transfer.create(command(TO_WALLET_ID, new BigDecimal("1.0")), CREATED_AT);
+
+        @Test
+        @DisplayName("보낸 지갑에서 조회 — 받은 지갑이 상대 지갑")
+        void resolveCounterpartWalletId_viewedBySender_returnsReceiver() {
+            assertThat(transfer.resolveCounterpartWalletId(FROM_WALLET_ID)).isEqualTo(TO_WALLET_ID);
+        }
+
+        @Test
+        @DisplayName("받은 지갑에서 조회 — 보낸 지갑이 상대 지갑")
+        void resolveCounterpartWalletId_viewedByReceiver_returnsSender() {
+            assertThat(transfer.resolveCounterpartWalletId(TO_WALLET_ID)).isEqualTo(FROM_WALLET_ID);
+        }
+    }
+
     private TransferCoinCommand command(Long toWalletId, BigDecimal amount) {
         return new TransferCoinCommand(UUID.randomUUID().toString(), 1L, FROM_WALLET_ID, toWalletId, COIN_ID, amount);
     }

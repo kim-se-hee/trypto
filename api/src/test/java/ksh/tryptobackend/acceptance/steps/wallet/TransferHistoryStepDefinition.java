@@ -1,6 +1,7 @@
 package ksh.tryptobackend.acceptance.steps.wallet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -21,7 +22,8 @@ public class TransferHistoryStepDefinition {
     private static final Long USER_ID = 1L;
     private static final Long OTHER_USER_ID = 2L;
     private static final Long WALLET_ID = 100L;
-    private static final Long OTHER_WALLET_ID = 200L;
+    private static final Long RECEIVER_WALLET_ID = 200L;
+    private static final Long SENDER_WALLET_ID = 300L;
     private static final Long COIN_ID = 2L;
     private static final String COIN_SYMBOL = "BTC";
     private static final Long EXCHANGE_ID = 1L;
@@ -42,15 +44,16 @@ public class TransferHistoryStepDefinition {
     @Given("송금 내역 조회용 지갑과 송금 데이터가 준비되어 있다")
     public void 송금_내역_조회용_지갑과_송금_데이터가_준비되어_있다() {
         createWalletWithOwner(WALLET_ID, USER_ID);
-        createWalletWithOwner(OTHER_WALLET_ID, OTHER_USER_ID);
+        createWalletWithOwner(RECEIVER_WALLET_ID, OTHER_USER_ID);
+        createWalletWithOwner(SENDER_WALLET_ID, OTHER_USER_ID);
 
         LocalDateTime now = LocalDateTime.now();
 
-        // WITHDRAW: WALLET_ID -> OTHER_WALLET_ID (SUCCESS)
+        // WITHDRAW: WALLET_ID -> RECEIVER_WALLET_ID (SUCCESS)
         LocalDateTime withdrawCreatedAt = now.minusHours(3);
         saveTransfer(Transfer.builder()
                 .fromWalletId(WALLET_ID)
-                .toWalletId(OTHER_WALLET_ID)
+                .toWalletId(RECEIVER_WALLET_ID)
                 .coinId(COIN_ID)
                 .amount(new BigDecimal("0.01"))
                 .status(TransferStatus.SUCCESS)
@@ -58,10 +61,10 @@ public class TransferHistoryStepDefinition {
                 .completedAt(withdrawCreatedAt)
                 .build());
 
-        // DEPOSIT: OTHER_WALLET_ID -> WALLET_ID (SUCCESS)
+        // DEPOSIT: SENDER_WALLET_ID -> WALLET_ID (SUCCESS)
         LocalDateTime depositCreatedAt = now.minusHours(2);
         saveTransfer(Transfer.builder()
-                .fromWalletId(OTHER_WALLET_ID)
+                .fromWalletId(SENDER_WALLET_ID)
                 .toWalletId(WALLET_ID)
                 .coinId(COIN_ID)
                 .amount(new BigDecimal("0.005"))
@@ -137,6 +140,15 @@ public class TransferHistoryStepDefinition {
         byte[] body = apiClient.getLastResponse().expectBody().returnResult().getResponseBody();
         List<String> symbols = com.jayway.jsonpath.JsonPath.read(new String(body), "$.data.content[*].coinSymbol");
         assertThat(symbols).isNotEmpty().allMatch(symbol -> symbol.equals(COIN_SYMBOL));
+    }
+
+    @Then("출금은 받은 지갑이, 입금은 보낸 지갑이 상대 지갑으로 조회된다")
+    public void 출금은_받은_지갑이_입금은_보낸_지갑이_상대_지갑으로_조회된다() {
+        byte[] body = apiClient.getLastResponse().expectBody().returnResult().getResponseBody();
+        List<Map<String, Object>> content = com.jayway.jsonpath.JsonPath.read(new String(body), "$.data.content[*]");
+        assertThat(content)
+                .extracting(t -> t.get("type"), t -> ((Number) t.get("counterpartWalletId")).longValue())
+                .containsExactlyInAnyOrder(tuple("WITHDRAW", RECEIVER_WALLET_ID), tuple("DEPOSIT", SENDER_WALLET_ID));
     }
 
     @Then("SUCCESS 송금의 completedAt이 createdAt과 동일하다")
