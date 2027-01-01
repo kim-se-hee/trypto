@@ -179,17 +179,15 @@ String formatVolume(double volume, String baseCurrency) {
   return _int0.format(volume.floor());
 }
 
-/// 변동률. 입력은 비율이다(0.0234 = 2.34%). 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
-String formatChangeRate(double rate) {
-  final percent = double.parse((rate * 100).toStringAsFixed(2));
-  return withSign(percent, '${percent.abs().toStringAsFixed(2)}%');
-}
+/// 변동률. 입력은 비율이다(0.0234 = 2.34%).
+String formatChangeRate(double rate) => formatProfitPercent(rate * 100);
 
 /// 수익률. **입력은 퍼센트 값 그 자체다**(12.34 → `+12.34%`). 티커 [formatChangeRate] 의 입력이
 /// 비율(0.0234)인 것과 단위가 다르다(사양서 §1.8-5). 랭킹·복기가 이 함수를 쓴다.
+/// 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
 String formatProfitPercent(double percent) {
-  final sign = percent > 0 ? '+' : '';
-  return '$sign${percent.toStringAsFixed(2)}%';
+  final shown = double.parse(percent.toStringAsFixed(2));
+  return withSign(shown, '${shown.abs().toStringAsFixed(2)}%');
 }
 
 /// 소액 자산 필터 기준값. §8.5.11
