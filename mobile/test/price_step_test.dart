@@ -70,4 +70,19 @@ void main() {
     expect(PriceSteps.move(dec('0.0001'), -1, PriceSteps.bithumb), dec('0.0001'));
     expect(PriceSteps.move(dec('0.0000001'), -1, PriceSteps.upbit), dec('0.0000001'));
   });
+
+  group('오르내린 금액', () {
+    const steps = [PriceStep(1000000, 1000), PriceStep(0, 1)];
+
+    test('잘린 등락률로 되짚은 전일 종가를 가격 단위로 맞춘다', () {
+      // 전일 종가 64,480,000 → 0.01229838…
+      expect(PriceSteps.change(65273000, 0.01229838, steps), 793000);
+      expect(PriceSteps.change(3120000, -0.02347417, steps), -75000);
+    });
+
+    test('시세가 없으면 0 이다', () {
+      expect(PriceSteps.change(0, 0.01, steps), 0);
+      expect(PriceSteps.change(100, -1, steps), 0);
+    });
+  });
 }

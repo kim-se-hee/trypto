@@ -30,6 +30,14 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     required this.highlight,
     required this.onHighlight,
     required this.highlightEdge,
+    required this.highlightSoft,
+    required this.highlightBorder,
+    required this.coinBlue,
+    required this.onCoinBlue,
+    required this.coinBlueEdge,
+    required this.coinPink,
+    required this.onCoinPink,
+    required this.coinPinkEdge,
     required this.border,
     required this.divider,
     required this.outlineBorder,
@@ -77,6 +85,14 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     highlight: Color(0xFFFFCB38),
     onHighlight: Color(0xFF3A2200),
     highlightEdge: Color(0xFFDD9E0F),
+    highlightSoft: Color(0xFFFFF5D6),
+    highlightBorder: Color(0xFFFBDD8A),
+    coinBlue: Color(0xFF4C8DF0),
+    onCoinBlue: Color(0xFFFFFFFF),
+    coinBlueEdge: Color(0xFF2E65BC),
+    coinPink: Color(0xFFF78DBC),
+    onCoinPink: Color(0xFF3D0A24),
+    coinPinkEdge: Color(0xFFD3618F),
     border: Color(0xFFE3DAF5),
     divider: Color(0xFFEEE8F8),
     outlineBorder: Color(0xFFD5C4FB),
@@ -129,6 +145,14 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     highlight: Color(0xFFFFCB38),
     onHighlight: Color(0xFF3A2200),
     highlightEdge: Color(0xFFC98F10),
+    highlightSoft: Color(0xFF42305F),
+    highlightBorder: Color(0xFF8A6B3C),
+    coinBlue: Color(0xFF4C8DF0),
+    onCoinBlue: Color(0xFF071833),
+    coinBlueEdge: Color(0xFF2E65BC),
+    coinPink: Color(0xFFE573A9),
+    onCoinPink: Color(0xFF2B0518),
+    coinPinkEdge: Color(0xFFA8447A),
     border: Color(0xFF3B2E6C),
     divider: Color(0xFF33285F),
     outlineBorder: Color(0xFF523E98),
@@ -194,6 +218,18 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
   final Color highlight;
   final Color onHighlight;
   final Color highlightEdge;
+
+  /// 긴급 자금 카드의 옅은 노랑 바탕과 테두리.
+  final Color highlightSoft;
+  final Color highlightBorder;
+
+  /// 코인 아이콘에만 쓰는 파랑과 분홍.
+  final Color coinBlue;
+  final Color onCoinBlue;
+  final Color coinBlueEdge;
+  final Color coinPink;
+  final Color onCoinPink;
+  final Color coinPinkEdge;
   final Color border;
   final Color divider;
   final Color outlineBorder;

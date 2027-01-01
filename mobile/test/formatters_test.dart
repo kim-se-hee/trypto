@@ -125,7 +125,11 @@ void main() {
     const cases = <(double, String, String)>[
       (84500000, 'KRW', '84,500,000'),
       (1234.5678, 'KRW', '1,234.568'),
-      (0.5, 'KRW', '0.5'),
+      (16, 'KRW', '16.0'), // 싼 코인일수록 소수를 더 길게 적는다
+      (5.9, 'KRW', '5.90'),
+      (0.5, 'KRW', '0.500'),
+      (0.00012345, 'KRW', '0.00012345'),
+      (0, 'KRW', '0'),
       (1234.5, 'USDT', '1,234.50'),
       (1.5, 'USDT', '1.50'),
       (1.23456, 'USDT', '1.2346'),
@@ -150,9 +154,13 @@ void main() {
 
   group('formatVolume (§8.5.8)', () {
     const cases = <(double, String, String)>[
-      (123456789, 'KRW', '123,456,789'),
-      (1234567.891, 'USDT', r'$1,234,567.891'),
-      (1234.5, 'SOL', '◎1,234.5'),
+      (129456789012, 'KRW', '1,294억'), // 올리지 않고 버린다
+      (32009999, 'KRW', '3,200만'),
+      (9999.9, 'KRW', '9,999'),
+      (1312345678, 'USDT', r'$1.3B'),
+      (1234567.891, 'USDT', r'$1.2M'),
+      (12345, 'USDT', r'$12.3K'),
+      (999.9, 'USDT', r'$999'),
     ];
     for (final (value, currency, expected) in cases) {
       test(
@@ -165,9 +173,9 @@ void main() {
   group('formatChangeRate (§8.5.9)', () {
     const cases = <(double, String)>[
       (0.0234, '+2.34%'),
-      (-0.0125, '-1.25%'),
+      (-0.0125, '−1.25%'),
       (0, '0.00%'), // + 가 붙지 않는다
-      (-0.00001, '-0.00%'), // 실제 동작. 그대로 재현한다
+      (-0.00001, '0.00%'), // 반올림해서 0 이 되면 부호를 떼 준다
       (1.5, '+150.00%'),
     ];
     for (final (input, expected) in cases) {
@@ -180,6 +188,22 @@ void main() {
     test('천단위 구분자가 없다', () {
       expect(formatChangeRate(12.3456), '+1234.56%');
     });
+  });
+
+  group('formatPriceChange', () {
+    const cases = <(double, String, String)>[
+      (793000, 'KRW', '+793,000'),
+      (-12000, 'KRW', '−12,000'),
+      (-0.1, 'KRW', '−0.1'),
+      (0, 'KRW', '0'),
+      (1234.5, 'USDT', '+1,234.50'),
+    ];
+    for (final (value, currency, expected) in cases) {
+      test(
+        '($value, $currency) → $expected',
+        () => expect(formatPriceChange(value, currency), expected),
+      );
+    }
   });
 
   group('getCurrencySymbol (§8.5.10)', () {

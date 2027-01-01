@@ -43,6 +43,20 @@ class PriceSteps {
     PriceStep(0, 0.0001),
   ];
 
+  /// 등락률로 전일 종가를 되짚어 오르내린 금액을 구한다. 등락률은 소수 8자리에서 잘려 오므로
+  /// 되짚은 값이 1원쯤 어긋날 수 있다. 전일 종가도 가격 단위에 맞는 값이니 그 단위로 맞춘다.
+  static double change(double price, double changeRate, List<PriceStep> steps) {
+    if (price <= 0 || changeRate <= -1) return 0;
+
+    final previous = price / (1 + changeRate);
+    final step = steps
+        .where((band) => previous >= band.from)
+        .firstOrNull
+        ?.step;
+    final close = step == null ? previous : (previous / step).round() * step;
+    return double.parse((price - close).toStringAsFixed(8));
+  }
+
   /// 가격을 거래소 단위로 한 칸 올리거나(`direction` 1) 내린다(-1). 단위에 안 맞는 가격은 그
   /// 방향으로 가장 가까운 단위 가격에 맞춘다. 더 내리면 0 이 되는 가장 낮은 가격에서는 그대로 둔다.
   static Decimal move(Decimal price, int direction, List<PriceStep> steps) {

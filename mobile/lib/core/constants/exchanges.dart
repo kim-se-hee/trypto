@@ -33,6 +33,10 @@ class Exchange {
   /// `tickSize` 를 쓴다.
   final List<PriceStep> priceSteps;
 
+  /// 코인만의 단위([tickSize])가 있으면 그것을, 없으면 거래소의 가격 단위 표를 쓴다.
+  List<PriceStep> priceStepsFor(double? tickSize) =>
+      tickSize == null ? priceSteps : [PriceStep(0, tickSize)];
+
   /// 캔들 API 만 id 가 아니라 대문자 코드를 받는다.
   final String candleCode;
 
