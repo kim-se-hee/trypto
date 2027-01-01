@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatChangeRate, formatPrice, getCurrencySymbol } from "@/lib/formatters";
+import { CoinIcon } from "@/components/ui/CoinIcon";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ChangeRateBadge } from "@/components/market/ChangeRateBadge";
+import { priceTicks, timeTicks } from "@/lib/chart-ticks";
+import { formatPrice, formatPriceChange } from "@/lib/formatters";
+import { priceChange } from "@/lib/price-step";
 import {
   candleTzOffsetMinutes,
   findCandles,
@@ -10,43 +15,36 @@ import {
   type CandleItem,
 } from "@/lib/api/candle-api";
 import { connect, isConnected, subscribeTickers } from "@/lib/api/websocket";
-import { useIsMobile } from "@/hooks/useMediaQuery";
-import type { CoinData } from "@/lib/types/coins";
+import { useElementSize } from "@/hooks/useElementSize";
+import { priceStepsOf, type CoinData, type Exchange } from "@/lib/types/coins";
 
 interface CandleChartPanelProps {
-  exchangeKey: string;
-  exchangeId: number;
-  baseCurrency: string;
+  exchange: Exchange;
   coin: CoinData;
+  /** 좁은 화면의 코인 상세. 코인 이름은 화면 위쪽 줄에 따로 있다. */
+  compact?: boolean;
+  className?: string;
 }
 
 // 아직 못 받아온 구간에서는 늘 같은 빈 배열을 돌려준다. 매번 새 배열을 만들면 이 값을 지켜보는
 // 합성 결과가 헛되이 다시 계산된다.
 const EMPTY_CANDLES: CandleItem[] = [];
 
-const INTERVAL_OPTIONS: { value: CandleInterval; label: string; candleCount: number }[] = [
-  { value: "1m", label: "1분", candleCount: 120 },
-  { value: "1h", label: "1시간", candleCount: 96 },
-  { value: "4h", label: "4시간", candleCount: 84 },
-  { value: "1d", label: "일", candleCount: 90 },
-  { value: "1w", label: "주", candleCount: 72 },
-  { value: "1M", label: "월", candleCount: 48 },
+const INTERVAL_OPTIONS: { value: CandleInterval; label: string }[] = [
+  { value: "1m", label: "1분" },
+  { value: "1h", label: "1시간" },
+  { value: "4h", label: "4시간" },
+  { value: "1d", label: "일" },
+  { value: "1w", label: "주" },
+  { value: "1M", label: "월" },
 ];
 
-const DEFAULT_VISIBLE_COUNT: Record<CandleInterval, number> = {
-  "1m": 40,
-  "1h": 32,
-  "4h": 28,
-  "1d": 32,
-  "1w": 24,
-  "1M": 18,
-};
-
-function defaultVisibleCount(interval: CandleInterval, isMobile: boolean): number {
-  return isMobile ? MOBILE_VISIBLE_COUNT[interval] : DEFAULT_VISIBLE_COUNT[interval];
-}
-
+// 한 번에 받아오는 봉 개수. 처음 보이는 개수보다 넉넉해야 과거로 끌 때 바로 따라온다.
+const FETCH_COUNT = 180;
+const DEFAULT_VISIBLE_COUNT = 90;
+const COMPACT_VISIBLE_COUNT = 45;
 const MIN_VISIBLE_COUNT = 12;
+const ZOOM_STEP = 8;
 // 보이는 구간의 왼쪽 끝이 이 개수만큼 남았을 때 미리 과거 캔들을 당겨 온다. 벽에 닿기 전에
 // 채워 두어야 스와이프가 끊기지 않는다.
 const PREFETCH_THRESHOLD = 8;
@@ -55,90 +53,26 @@ const PREFETCH_THRESHOLD = 8;
 const LIVE_CANDLE_LIMIT = 4;
 const RECONCILE_DELAY_MS = 15_000;
 
-// SVG 는 viewBox 를 화면 폭에 맞춰 통째로 줄인다. 데스크톱 비율(960×440)을 좁은 화면에 그대로 쓰면
-// 높이가 납작해지고 글자도 같은 비율로 줄어 읽을 수 없다. 좁은 화면은 세로로 긴 좌표계를 따로 쓴다.
-const DESKTOP_CHART = {
-  width: 960,
-  height: 440,
-  padding: { top: 20, right: 124, bottom: 42, left: 20 },
-  axisFontSize: 13,
-  tickFontSize: 12,
-} as const;
-
-const MOBILE_CHART = {
-  width: 380,
-  height: 340,
-  padding: { top: 14, right: 70, bottom: 30, left: 10 },
-  axisFontSize: 9,
-  tickFontSize: 9,
-} as const;
-
-// 좁은 화면은 봉을 적게 띄워야 한 봉이 손끝으로 짚을 만큼 넓어진다.
-const MOBILE_VISIBLE_COUNT: Record<CandleInterval, number> = {
-  "1m": 24,
-  "1h": 20,
-  "4h": 18,
-  "1d": 20,
-  "1w": 16,
-  "1M": 12,
-};
-
-const TOOLTIP_WIDTH = 220;
-const TOOLTIP_HEIGHT = 138;
-const TOOLTIP_OFFSET_X = 10;
-const TOOLTIP_OFFSET_Y = 10;
+const AXIS_WIDTH = 92;
+const PLOT_BOTTOM = 26;
+const PRICE_TICK_GAP = 58;
+const TIME_TICK_GAP = 56;
+/** 현재가 이름표에서 이만큼 안에 있는 가격 글자는 겹친다. */
+const TAG_CLEARANCE = 19;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function formatAxisLabel(value: number, baseCurrency: string): string {
-  return `${getCurrencySymbol(baseCurrency)}${formatPrice(value, baseCurrency)}`;
-}
-
-function formatTooltipTime(time: string): string {
+function formatCandleTime(time: string, interval: CandleInterval): string {
   const date = new Date(time);
   if (Number.isNaN(date.getTime())) return "-";
-  return new Intl.DateTimeFormat("ko-KR", {
-    year: "2-digit",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
-}
 
-function formatTickTime(time: string, interval: CandleInterval): string {
-  const date = new Date(time);
-  if (Number.isNaN(date.getTime())) return "";
-
-  if (interval === "1m") {
-    return new Intl.DateTimeFormat("ko-KR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
+  const day = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  if (interval === "1m" || interval === "1h" || interval === "4h") {
+    return `${day} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
   }
-
-  if (interval === "1h" || interval === "4h") {
-    return new Intl.DateTimeFormat("ko-KR", {
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-    }).format(date);
-  }
-
-  if (interval === "1M") {
-    return new Intl.DateTimeFormat("ko-KR", {
-      year: "2-digit",
-      month: "numeric",
-    }).format(date);
-  }
-
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "numeric",
-    day: "numeric",
-  }).format(date);
+  return `${date.getFullYear()}-${day}`;
 }
 
 // 캔들은 가격만으로 이루어져 있어(거래량 필드가 없다) 실시간 체결가만으로 진행 중인 봉을 만들 수 있다.
@@ -204,26 +138,24 @@ function mergeReconciled(existing: CandleItem[], fresh: CandleItem[]): CandleIte
   return [...older, ...fresh];
 }
 
-export function CandleChartPanel({
-  exchangeKey,
-  exchangeId,
-  baseCurrency,
-  coin,
-}: CandleChartPanelProps) {
-  const chartContainerRef = useRef<HTMLDivElement | null>(null);
-  const isMobile = useIsMobile();
-  // 두 상수 중 하나를 가리키므로 참조가 그대로다. 아래 합성 결과들이 매 렌더 다시 계산되지 않는다.
-  const metrics = isMobile ? MOBILE_CHART : DESKTOP_CHART;
+export function CandleChartPanel({ exchange, coin, compact = false, className }: CandleChartPanelProps) {
+  const { key: exchangeKey, id: exchangeId, baseCurrency } = exchange;
+  const defaultVisibleCount = compact ? COMPACT_VISIBLE_COUNT : DEFAULT_VISIBLE_COUNT;
+
+  // 글자와 선 굵기가 화면 폭에 따라 늘거나 줄지 않도록 실제 크기를 재서 그 좌표로 그린다.
+  const { ref: chartRef, size } = useElementSize();
+  const plotWidth = Math.max(0, size.width - AXIS_WIDTH);
+  const plotHeight = Math.max(0, size.height - PLOT_BOTTOM);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const [interval, setInterval] = useState<CandleInterval>("1d");
   // 어느 요청의 결과인지 함께 담아 둔다. 그래야 코인·거래소·주기를 막 바꾼 직후의 '아직 못 받은 상태'를
   // 이펙트에서 비우지 않고 렌더에서 그대로 판단할 수 있다.
   const [loaded, setLoaded] = useState<{ key: string; candles: CandleItem[] } | null>(null);
   const [live, setLive] = useState<{ key: string; candles: CandleItem[] } | null>(null);
-  const [visibleCount, setVisibleCount] = useState(() => defaultVisibleCount("1d", isMobile));
+  const [visibleCount, setVisibleCount] = useState(defaultVisibleCount);
   const [anchorEndIndex, setAnchorEndIndex] = useState(0);
   const [followingLatest, setFollowingLatest] = useState(true);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [pointerPosition, setPointerPosition] = useState<{ x: number; y: number } | null>(null);
 
   const dragStateRef = useRef<{
     startX: number;
@@ -247,14 +179,12 @@ export function CandleChartPanel({
     const exchangeCode = resolveCandleExchangeCode(exchangeKey);
     if (!exchangeCode) return null;
 
-    const option = INTERVAL_OPTIONS.find((item) => item.value === interval);
-
     try {
       return await findCandles({
         exchange: exchangeCode,
         coin: coin.symbol,
         interval,
-        limit: option?.candleCount ?? 60,
+        limit: FETCH_COUNT,
       });
     } catch {
       // 캔들 API 실패 시 빈 상태 유지
@@ -271,11 +201,10 @@ export function CandleChartPanel({
       const candles = data ?? EMPTY_CANDLES;
       setLoaded({ key: requestKey, candles });
       // 받아온 개수로 줄이지 않는다. 서버 캔들이 아직 없어도 실시간 봉이 쌓이면 그려야 한다.
-      setVisibleCount(defaultVisibleCount(interval, isMobile));
+      setVisibleCount(defaultVisibleCount);
       setAnchorEndIndex(candles.length);
       setFollowingLatest(true);
       setHoveredIndex(null);
-      setPointerPosition(null);
       // 코인·거래소·주기가 바뀌면 과거 페이징 상태를 처음으로 되돌린다.
       hasMorePastRef.current = true;
       loadingPastRef.current = false;
@@ -284,7 +213,7 @@ export function CandleChartPanel({
     return () => {
       cancelled = true;
     };
-  }, [fetchCandles, interval, isMobile, requestKey]);
+  }, [fetchCandles, defaultVisibleCount, requestKey]);
 
   // 실시간 체결가를 그 시각이 속한 봉에 접어 넣는다. 시세 목록과 달리 프레임 단위로 합치지 않고
   // 들어오는 체결을 모두 본다. 한 프레임 안의 체결을 버리면 그 봉의 고가·저가가 얕아진다.
@@ -362,76 +291,34 @@ export function CandleChartPanel({
   }, [mergedCandles, endIndex, visibleStartIndex]);
 
   const chartData = useMemo(() => {
-    if (visibleCandles.length === 0) return null;
+    if (visibleCandles.length === 0 || plotWidth === 0 || plotHeight === 0) return null;
 
     const minPrice = Math.min(...visibleCandles.map((candle) => candle.low));
     const maxPrice = Math.max(...visibleCandles.map((candle) => candle.high));
     const range = maxPrice - minPrice || maxPrice * 0.02 || 1;
-    const paddedMin = Math.max(0, minPrice - range * 0.08);
-    const paddedMax = maxPrice + range * 0.08;
-    const plotWidth = metrics.width - metrics.padding.left - metrics.padding.right;
-    const plotHeight = metrics.height - metrics.padding.top - metrics.padding.bottom;
+    const paddedMin = Math.max(0, minPrice - range * 0.06);
+    const paddedMax = maxPrice + range * 0.06;
     const slotWidth = plotWidth / visibleCandles.length;
-    const candleWidth = Math.max(4, Math.min(16, slotWidth * 0.62));
-
-    const getX = (index: number) => metrics.padding.left + (index + 0.5) * slotWidth;
-    const getY = (price: number) =>
-      metrics.padding.top + (1 - (price - paddedMin) / (paddedMax - paddedMin || 1)) * plotHeight;
-
-    const yTicks = Array.from({ length: 4 }, (_, index) => {
-      const value = paddedMax - ((paddedMax - paddedMin) / 3) * index;
-      return { value, y: getY(value) };
-    });
-
-    const xTickStep = Math.max(1, Math.floor(visibleCandles.length / (isMobile ? 3 : 4)));
-    const lastIndex = visibleCandles.length - 1;
-    const xTicks = visibleCandles
-      .map((candle, index) => ({
-        index,
-        x: getX(index),
-        label: formatTickTime(candle.time, interval),
-      }))
-      .filter((tick) => {
-        if (tick.index % xTickStep === 0) return true;
-        // 마지막 봉의 시각은 따로 세운다. 다만 바로 앞 눈금과 붙으면 글자가 겹치므로 그때는 세우지 않는다.
-        return tick.index === lastIndex && lastIndex % xTickStep >= xTickStep / 2;
-      });
-
-    const first = visibleCandles[0];
-    const last = visibleCandles[visibleCandles.length - 1];
-    const changeRate =
-      first.close === 0 ? 0 : ((last.close - first.close) / first.close) * 100;
-
-    const hoverPoints = visibleCandles.map((candle, index) => ({
-      ...candle,
-      x: getX(index),
-      highY: getY(candle.high),
-      lowY: getY(candle.low),
-      openY: getY(candle.open),
-      closeY: getY(candle.close),
-      chartIndex: index,
-    }));
 
     return {
-      plotWidth,
       slotWidth,
-      candleWidth,
-      getX,
-      getY,
-      yTicks,
-      xTicks,
-      hoverPoints,
-      latest: last,
-      changeRate,
+      candleWidth: clamp(slotWidth * 0.7, 1, 18),
+      paddedMin,
+      paddedMax,
+      getX: (index: number) => (index + 0.5) * slotWidth,
+      getY: (price: number) => (1 - (price - paddedMin) / (paddedMax - paddedMin)) * plotHeight,
+      yTicks: priceTicks(paddedMin, paddedMax, Math.max(2, Math.floor(plotHeight / PRICE_TICK_GAP))),
+      xTicks: timeTicks(
+        visibleCandles.map((candle) => candle.time),
+        interval,
+        Math.ceil(TIME_TICK_GAP / slotWidth),
+      ),
     };
-  }, [interval, isMobile, metrics, visibleCandles]);
+  }, [interval, plotHeight, plotWidth, visibleCandles]);
 
-  const hoveredCandle =
-    chartData && hoveredIndex !== null ? chartData.hoverPoints[hoveredIndex] : null;
-
-  // pointerPosition 은 포인터가 움직일 때 이미 커서 옆으로 밀고 컨테이너 안으로 가둔 좌표다.
-  const tooltipLeft = pointerPosition?.x ?? 12;
-  const tooltipTop = pointerPosition?.y ?? 8;
+  const hoveredCandle = hoveredIndex !== null ? visibleCandles[hoveredIndex] : undefined;
+  // 시가·고가·저가·종가 줄은 커서를 올린 봉을 보여 주고, 올리지 않았으면 가장 최근 봉을 보여 준다.
+  const describedCandle = hoveredCandle ?? mergedCandles[mergedCandles.length - 1];
 
   // 왼쪽 끝에 다가가면 가장 오래된 봉을 커서로 삼아 그 이전 구간을 서버에서 당겨 와 앞에 이어 붙인다.
   // 앞에 끼워 넣은 만큼 기존 인덱스가 전부 밀리므로, 보이던 구간이 그대로 유지되도록 기준 인덱스도 함께 민다.
@@ -446,14 +333,13 @@ export function CandleChartPanel({
 
     loadingPastRef.current = true;
     const oldest = current.candles[0];
-    const option = INTERVAL_OPTIONS.find((item) => item.value === interval);
 
     try {
       const older = await findCandles({
         exchange: exchangeCode,
         coin: coin.symbol,
         interval,
-        limit: option?.candleCount ?? 60,
+        limit: FETCH_COUNT,
         cursor: oldest.time,
       });
 
@@ -545,69 +431,14 @@ export function CandleChartPanel({
   function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
     if (!chartData) return;
 
-    const svgRect = event.currentTarget.getBoundingClientRect();
-    const containerRect = chartContainerRef.current?.getBoundingClientRect() ?? svgRect;
-    const x = ((event.clientX - svgRect.left) / svgRect.width) * metrics.width;
-    const y = ((event.clientY - svgRect.top) / svgRect.height) * metrics.height;
-    const localX = event.clientX - containerRect.left;
-    const localY = event.clientY - containerRect.top;
-
     if (dragStateRef.current) {
       const deltaX = event.clientX - dragStateRef.current.startX;
-      const movedCandles = Math.round(deltaX / Math.max(chartData.slotWidth, 1));
-      moveViewport(dragStateRef.current.startEndIndex - movedCandles);
+      moveViewport(dragStateRef.current.startEndIndex - Math.round(deltaX / chartData.slotWidth));
       return;
     }
 
-    const isOutsidePlot =
-      x < metrics.padding.left ||
-      x > metrics.width - metrics.padding.right ||
-      y < metrics.padding.top ||
-      y > metrics.height - metrics.padding.bottom;
-    if (isOutsidePlot) {
-      setHoveredIndex(null);
-      setPointerPosition(null);
-      return;
-    }
-
-    let nextHoveredIndex: number | null = null;
-
-    chartData.hoverPoints.forEach((candle, index) => {
-      const horizontalDistance = Math.abs(candle.x - x);
-      if (horizontalDistance > chartData.candleWidth) {
-        return;
-      }
-
-      const upperY = Math.min(candle.highY, candle.lowY) - 10;
-      const lowerY = Math.max(candle.highY, candle.lowY) + 10;
-      if (y < upperY || y > lowerY) {
-        return;
-      }
-
-      nextHoveredIndex = index;
-    });
-
-    setHoveredIndex(nextHoveredIndex);
-    if (nextHoveredIndex === null) {
-      setPointerPosition(null);
-      return;
-    }
-
-    const containerWidth = containerRect.width;
-    const containerHeight = containerRect.height;
-    const nextLeft =
-      localX + TOOLTIP_OFFSET_X + TOOLTIP_WIDTH > containerWidth - 8
-        ? localX - TOOLTIP_WIDTH - TOOLTIP_OFFSET_X
-        : localX + TOOLTIP_OFFSET_X;
-    const nextTop =
-      localY + TOOLTIP_OFFSET_Y + TOOLTIP_HEIGHT > containerHeight - 8
-        ? localY - TOOLTIP_HEIGHT - TOOLTIP_OFFSET_Y
-        : localY + TOOLTIP_OFFSET_Y;
-
-    setPointerPosition({
-      x: clamp(nextLeft, 8, containerWidth - TOOLTIP_WIDTH - 8),
-      y: clamp(nextTop, 8, containerHeight - TOOLTIP_HEIGHT - 8),
-    });
+    const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+    setHoveredIndex(clamp(Math.floor(x / chartData.slotWidth), 0, visibleCandles.length - 1));
   }
 
   function handlePointerUp(event: React.PointerEvent<SVGSVGElement>) {
@@ -619,29 +450,26 @@ export function CandleChartPanel({
 
   useEffect(() => {
     const onNativeWheel = (event: WheelEvent) => {
-      const container = chartContainerRef.current;
-      if (!container || !chartData) return;
-
-      const target = event.target;
-      if (!(target instanceof Node) || !container.contains(target)) return;
+      const svg = svgRef.current;
+      if (!svg || !chartData) return;
+      if (!(event.target instanceof Node) || !svg.contains(event.target)) return;
 
       event.preventDefault();
       event.stopPropagation();
 
-      const rect = container.getBoundingClientRect();
-      const x = ((event.clientX - rect.left) / rect.width) * metrics.width;
+      const x = event.clientX - svg.getBoundingClientRect().left;
       const hoveredVisibleIndex = clamp(
-        Math.floor((x - metrics.padding.left) / Math.max(chartData.slotWidth, 1)),
+        Math.floor(x / chartData.slotWidth),
         0,
-        Math.max(visibleCandles.length - 1, 0),
+        visibleCandles.length - 1,
       );
       const anchorGlobalIndex = visibleStartIndex + hoveredVisibleIndex;
 
       if (event.ctrlKey || event.metaKey) {
         const nextVisibleCount =
           event.deltaY < 0
-            ? Math.max(MIN_VISIBLE_COUNT, visibleCount - 4)
-            : Math.min(mergedCandles.length, visibleCount + 4);
+            ? Math.max(MIN_VISIBLE_COUNT, visibleCount - ZOOM_STEP)
+            : Math.min(mergedCandles.length, visibleCount + ZOOM_STEP);
         zoomTo(nextVisibleCount, anchorGlobalIndex);
         return;
       }
@@ -665,7 +493,6 @@ export function CandleChartPanel({
     mergedCandles.length,
     chartData,
     endIndex,
-    metrics,
     moveViewport,
     zoomTo,
     visibleCandles.length,
@@ -673,214 +500,233 @@ export function CandleChartPanel({
     visibleStartIndex,
   ]);
 
-  return (
-    <section className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
-              <h2 className="text-2xl font-bold tracking-tight sm:text-4xl">
-                {coin.symbol}
-                <span className="ml-2 text-lg font-semibold text-muted-foreground sm:text-2xl">
-                  / {baseCurrency}
-                </span>
-              </h2>
-              <span className="pb-0.5 text-sm font-medium text-muted-foreground sm:pb-1 sm:text-base">
-                {coin.name}
-              </span>
-            </div>
+  const change = priceChange(coin.currentPrice, coin.changeRate, priceStepsOf(exchange, coin));
+  const currentY =
+    chartData && coin.currentPrice >= chartData.paddedMin && coin.currentPrice <= chartData.paddedMax
+      ? chartData.getY(coin.currentPrice)
+      : null;
+  // 이름표에 반쯤 가려지는 가격은 적지 않는다.
+  const priceLabels = (chartData?.yTicks ?? [])
+    .map((price) => ({ price, y: chartData!.getY(price) }))
+    .filter(({ y }) => currentY === null || Math.abs(y - currentY) >= TAG_CLEARANCE);
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <p className="font-mono text-2xl font-bold tabular-nums sm:text-4xl">
-                {getCurrencySymbol(baseCurrency)}
-                {formatPrice(coin.currentPrice, baseCurrency)}
-              </p>
+  return (
+    <section
+      aria-label="차트"
+      className={cn(
+        "panel flex flex-col pb-2.5",
+        compact ? "pt-3.5 pl-4" : "pt-[18px] pl-6",
+        className,
+      )}
+    >
+      <div className={cn("flex flex-wrap items-center gap-x-3.5 gap-y-2.5", compact ? "pr-3.5" : "pr-[18px]")}>
+        <div className="mr-auto flex min-w-0 items-center gap-x-3.5">
+          <CoinIcon symbol={coin.symbol} size={compact ? 50 : 52} />
+          <div className="min-w-0">
+            {!compact && (
+              <h1 className="text-sm font-bold">
+                {coin.name}{" "}
+                <span className="font-medium text-muted-foreground">
+                  {coin.symbol}/{baseCurrency}
+                </span>
+              </h1>
+            )}
+            <p className={cn("flex flex-wrap items-center gap-y-0.5", compact ? "gap-x-2" : "mt-px gap-x-2.5")}>
               <span
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-bold sm:px-3 sm:py-1.5 sm:text-sm",
-                  coin.changeRate > 0 && "bg-positive/15 text-positive",
-                  coin.changeRate < 0 && "bg-negative/15 text-negative",
-                  coin.changeRate === 0 && "bg-secondary text-muted-foreground",
+                  "font-display text-[34px] leading-[1.15] tracking-[-0.02em]",
+                  compact && "w-full text-[33px]",
                 )}
               >
-                {formatChangeRate(coin.changeRate)}
+                {coin.currentPrice > 0 ? formatPrice(coin.currentPrice, baseCurrency) : "-"}
               </span>
-            </div>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2 xl:items-end">
-            <div className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-              <div className="flex min-w-max flex-nowrap gap-1.5 pb-1 sm:gap-2">
-              {INTERVAL_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => setInterval(option.value)}
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm",
-                    interval === option.value
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border/70 bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground",
+              {coin.currentPrice > 0 && (
+                <>
+                  <ChangeRateBadge
+                    rate={coin.changeRate}
+                    className={compact ? "px-2 text-[13.5px]" : "px-[11px] py-1 text-[15px]"}
+                  />
+                  {change !== 0 && (
+                    <span className={cn("text-sm font-bold", change > 0 ? "text-positive" : "text-negative")}>
+                      {formatPriceChange(change, baseCurrency)}
+                    </span>
                   )}
-                >
-                  {option.label}
-                </button>
-              ))}
-              </div>
-            </div>
+                </>
+              )}
+            </p>
           </div>
         </div>
+        <SegmentedControl
+          label="차트 주기"
+          items={INTERVAL_OPTIONS}
+          value={interval}
+          onChange={setInterval}
+          size={compact ? "lg" : "xs"}
+          fullWidth={compact}
+          className={compact ? "w-full" : undefined}
+          itemClassName={compact ? "px-0 text-[13.5px]" : undefined}
+        />
       </div>
 
-      <div className="px-3 py-3 sm:px-6 sm:py-6">
-        {!chartData ? (
-          <div className="flex h-56 items-center justify-center rounded-[24px] border border-border/60 bg-card text-center text-sm text-muted-foreground sm:h-64">
-            {loading ? "캔들 데이터를 불러오는 중..." : "캔들 데이터가 부족합니다"}
-          </div>
-        ) : (
-        <div
-          ref={chartContainerRef}
-          className="relative overflow-hidden rounded-[24px] border border-border/60 bg-card"
-          style={{ overscrollBehavior: "contain" }}
-        >
-          <svg
-            viewBox={`0 0 ${metrics.width} ${metrics.height}`}
-            className="block w-full touch-none"
-            style={{ touchAction: "none" }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={() => {
-              dragStateRef.current = null;
-              setHoveredIndex(null);
-              setPointerPosition(null);
-            }}
-          >
-            {chartData.yTicks.map((tick) => (
-              <g key={tick.value}>
-                <line
-                  x1={metrics.padding.left}
-                  y1={tick.y}
-                  x2={metrics.width - metrics.padding.right}
-                  y2={tick.y}
-                  stroke="var(--border)"
-                  strokeWidth={1}
-                  strokeDasharray="4 6"
-                />
-                <text
-                  x={metrics.width - 6}
-                  y={tick.y + 4}
-                  textAnchor="end"
-                  fill="var(--muted-foreground)"
-                  fontSize={metrics.axisFontSize}
-                >
-                  {formatAxisLabel(tick.value, baseCurrency)}
-                </text>
-              </g>
-            ))}
+      {!compact && (
+        <dl className="mt-3 mr-3 mb-2 flex min-h-[18px] flex-wrap gap-x-4 gap-y-0.5 text-[12.5px] font-semibold">
+          {describedCandle && (
+            <>
+              {hoveredCandle && (
+                <div>
+                  <dt className="sr-only">시각</dt>
+                  <dd className="font-medium text-subtle-foreground">
+                    {formatCandleTime(hoveredCandle.time, interval)}
+                  </dd>
+                </div>
+              )}
+              {[
+                ["시가", describedCandle.open],
+                ["고가", describedCandle.high],
+                ["저가", describedCandle.low],
+                ["종가", describedCandle.close],
+              ].map(([label, value]) => (
+                <div key={label} className="flex gap-1">
+                  <dt className="font-medium text-subtle-foreground">{label}</dt>
+                  <dd>{formatPrice(Number(value), baseCurrency)}</dd>
+                </div>
+              ))}
+            </>
+          )}
+        </dl>
+      )}
 
-            {chartData.xTicks.map((tick) => (
-              <text
-                key={`${tick.index}-${tick.label}`}
-                x={tick.x}
-                y={metrics.height - 10}
-                textAnchor="middle"
-                fill="var(--muted-foreground)"
-                fontSize={metrics.tickFontSize}
-              >
-                {tick.label}
-              </text>
-            ))}
+      <div
+        ref={chartRef}
+        className={cn("relative min-h-0 flex-1 text-xs font-medium text-subtle-foreground", compact && "mt-2")}
+      >
+        {visibleCandles.length === 0 && (
+          <p className="absolute inset-0 flex items-center justify-center pr-4 text-sm text-muted-foreground">
+            {loading ? "차트를 불러오는 중입니다." : "차트 데이터가 없습니다."}
+          </p>
+        )}
 
-            {visibleCandles.map((candle, index) => {
-              const x = chartData.getX(index);
-              const openY = chartData.getY(candle.open);
-              const closeY = chartData.getY(candle.close);
-              const highY = chartData.getY(candle.high);
-              const lowY = chartData.getY(candle.low);
-              const bodyTop = Math.min(openY, closeY);
-              const bodyHeight = Math.max(2, Math.abs(closeY - openY));
-              const isUp = candle.close >= candle.open;
-
-              return (
-                <g key={`${candle.time}-${index}`}>
-                  <line
-                    x1={x}
-                    y1={highY}
-                    x2={x}
-                    y2={lowY}
-                    stroke={isUp ? "var(--positive)" : "var(--negative)"}
-                    strokeWidth={1.6}
-                    strokeLinecap="round"
-                  />
-                  <rect
-                    x={x - chartData.candleWidth / 2}
-                    y={bodyTop}
-                    width={chartData.candleWidth}
-                    height={bodyHeight}
-                    rx={2}
-                    fill={isUp ? "var(--positive)" : "var(--negative)"}
-                    opacity={hoveredIndex === index ? 1 : 0.9}
-                  />
-                </g>
-              );
-            })}
-
-            {hoveredCandle && (
-              <>
-                <line
-                  x1={hoveredCandle.x}
-                  y1={metrics.padding.top}
-                  x2={hoveredCandle.x}
-                  y2={metrics.height - metrics.padding.bottom}
-                  stroke="var(--foreground)"
-                  strokeOpacity="0.24"
-                  strokeWidth={1}
-                  strokeDasharray="4 4"
-                />
-                <line
-                  x1={metrics.padding.left}
-                  y1={chartData.getY(hoveredCandle.close)}
-                  x2={metrics.width - metrics.padding.right}
-                  y2={chartData.getY(hoveredCandle.close)}
-                  stroke="var(--foreground)"
-                  strokeOpacity="0.16"
-                  strokeWidth={1}
-                  strokeDasharray="4 4"
-                />
-              </>
-            )}
-          </svg>
-
-          {hoveredCandle && (
-            <div
-              className="pointer-events-none absolute z-10 w-[220px] rounded-xl border border-popover-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-dialog"
-              style={{
-                left: `${tooltipLeft}px`,
-                top: `${tooltipTop}px`,
+        {chartData && (
+          <>
+            <svg
+              ref={svgRef}
+              role="img"
+              aria-label={`${coin.name} 차트`}
+              width={plotWidth}
+              height={plotHeight}
+              className="absolute top-0 left-0 touch-pan-y overflow-visible"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onPointerLeave={() => {
+                dragStateRef.current = null;
+                setHoveredIndex(null);
               }}
             >
-              <p className="font-semibold">{formatTooltipTime(hoveredCandle.time)}</p>
-              <div className="mt-2 space-y-0.5 font-mono">
-                <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-muted-foreground">시가</span>
-                  <span className="text-right">{formatAxisLabel(hoveredCandle.open, baseCurrency)}</span>
-                </div>
-                <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-muted-foreground">고가</span>
-                  <span className="text-right">{formatAxisLabel(hoveredCandle.high, baseCurrency)}</span>
-                </div>
-                <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-muted-foreground">저가</span>
-                  <span className="text-right">{formatAxisLabel(hoveredCandle.low, baseCurrency)}</span>
-                </div>
-                <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2">
-                  <span className="text-muted-foreground">종가</span>
-                  <span className="text-right">{formatAxisLabel(hoveredCandle.close, baseCurrency)}</span>
-                </div>
-              </div>
+              {/* 봉 사이 빈 곳에서도 끌고 확대할 수 있게 바탕을 깐다 */}
+              <rect width={plotWidth} height={plotHeight} fill="transparent" />
+
+              {chartData.yTicks.map((price) => (
+                <line
+                  key={price}
+                  x1={0}
+                  x2={plotWidth}
+                  y1={chartData.getY(price)}
+                  y2={chartData.getY(price)}
+                  stroke="var(--divider)"
+                  strokeWidth={1.5}
+                  strokeDasharray="1 7"
+                  strokeLinecap="round"
+                />
+              ))}
+
+              {visibleCandles.map((candle, index) => {
+                const x = chartData.getX(index);
+                const openY = chartData.getY(candle.open);
+                const closeY = chartData.getY(candle.close);
+                const color = candle.close >= candle.open ? "var(--positive)" : "var(--negative)";
+
+                return (
+                  <g key={candle.time} stroke={color} fill={color}>
+                    <line
+                      x1={x}
+                      x2={x}
+                      y1={chartData.getY(candle.high)}
+                      y2={chartData.getY(candle.low)}
+                      strokeWidth={1.5}
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x={x - chartData.candleWidth / 2}
+                      y={Math.min(openY, closeY)}
+                      width={chartData.candleWidth}
+                      height={Math.max(1.5, Math.abs(closeY - openY))}
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                );
+              })}
+
+              {currentY !== null && (
+                <line
+                  x1={0}
+                  x2={plotWidth}
+                  y1={currentY}
+                  y2={currentY}
+                  stroke="var(--link)"
+                  strokeWidth={1.5}
+                  strokeDasharray="2 5"
+                  strokeLinecap="round"
+                />
+              )}
+
+              {hoveredIndex !== null && hoveredCandle && (
+                <line
+                  x1={chartData.getX(hoveredIndex)}
+                  x2={chartData.getX(hoveredIndex)}
+                  y1={0}
+                  y2={plotHeight}
+                  stroke="var(--foreground)"
+                  strokeOpacity={0.3}
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
+                />
+              )}
+            </svg>
+
+            <div aria-hidden="true" className="absolute top-0 right-0" style={{ width: AXIS_WIDTH }}>
+              {priceLabels.map(({ price, y }) => (
+                <span
+                  key={price}
+                  className="absolute left-2.5 -translate-y-1/2 whitespace-nowrap"
+                  style={{ top: y }}
+                >
+                  {formatPrice(price, baseCurrency)}
+                </span>
+              ))}
+              {currentY !== null && (
+                <span
+                  className="absolute left-[3px] -translate-y-1/2 rounded-[9px] bg-brand px-2 pt-[3px] pb-1 font-bold whitespace-nowrap text-brand-foreground"
+                  style={{ top: currentY }}
+                >
+                  {formatPrice(coin.currentPrice, baseCurrency)}
+                </span>
+              )}
             </div>
-          )}
-        </div>
+
+            <div aria-hidden="true" className="absolute bottom-0 left-0 h-[18px]" style={{ width: plotWidth }}>
+              {chartData.xTicks.map((tick) => (
+                <span
+                  key={tick.index}
+                  className="absolute -translate-x-1/2 whitespace-nowrap"
+                  style={{ left: chartData.getX(tick.index) }}
+                >
+                  {tick.label}
+                </span>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </section>

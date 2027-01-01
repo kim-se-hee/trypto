@@ -64,7 +64,7 @@ void main() {
     test('상한을 넘으면 입력 단계에서 막는다', () {
       expect(
         EmergencyFundingPolicy.validateCharge(1000001, 1000000, 'KRW'),
-        '상한을 초과했습니다. 1,000,000원 이하로 입력해주세요.',
+        '1회 상한 1,000,000원을 넘을 수 없습니다.',
       );
     });
 

@@ -40,9 +40,9 @@ final marketCoinsProvider = FutureProvider.family<List<CoinEntry>, int>((
 });
 
 enum MarketSortKey {
-  name('이름'),
+  name('코인'),
   price('현재가'),
-  change('변동률'),
+  change('전일대비'),
   volume('거래대금');
 
   const MarketSortKey(this.label);

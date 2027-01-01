@@ -5,6 +5,8 @@ interface UseVirtualListOptions {
   count: number;
   rowHeight: number;
   overscan?: number;
+  /** 처음 열 때의 스크롤 위치 */
+  initialOffset?: () => number;
 }
 
 /**
@@ -14,7 +16,7 @@ interface UseVirtualListOptions {
  *
  * 행 높이가 고정이어야 전체 스크롤 높이를 계산할 수 있으므로 rowHeight 를 받는다.
  */
-export function useVirtualList({ count, rowHeight, overscan = 6 }: UseVirtualListOptions) {
+export function useVirtualList({ count, rowHeight, overscan = 6, initialOffset }: UseVirtualListOptions) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const virtualizer = useVirtualizer({
@@ -22,6 +24,7 @@ export function useVirtualList({ count, rowHeight, overscan = 6 }: UseVirtualLis
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan,
+    initialOffset,
   });
 
   // 헤더는 스크롤 상자 밖에 있어 스크롤바 폭만큼 본문보다 넓다. 그만큼 헤더 오른쪽을 비워야 열이 맞는다.

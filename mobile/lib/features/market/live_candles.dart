@@ -22,53 +22,19 @@ const int kMinVisibleCount = 12;
 /// 채워 두어야 스와이프가 끊기지 않는다(웹 `PREFETCH_THRESHOLD`).
 const int kPrefetchThreshold = 8;
 
-class CandleIntervalSpec {
-  const CandleIntervalSpec({
-    required this.label,
-    required this.limit,
-    required this.visibleCount,
-  });
+/// 한 번에 받는 봉 개수(`limit`). 서버는 1~200 으로 제한한다.
+const int kCandleFetchCount = 180;
 
-  final String label;
+/// 처음 열었을 때 보이는 봉 개수.
+const int kInitialVisibleCount = 45;
 
-  /// 조회 개수(`limit`). 서버는 1~200 으로 제한한다.
-  final int limit;
-
-  /// 최초 표시 개수.
-  final int visibleCount;
-}
-
-const Map<CandleInterval, CandleIntervalSpec> candleIntervalSpecs = {
-  CandleInterval.minute1: CandleIntervalSpec(
-    label: '1분',
-    limit: 120,
-    visibleCount: 40,
-  ),
-  CandleInterval.hour1: CandleIntervalSpec(
-    label: '1시간',
-    limit: 96,
-    visibleCount: 32,
-  ),
-  CandleInterval.hour4: CandleIntervalSpec(
-    label: '4시간',
-    limit: 84,
-    visibleCount: 28,
-  ),
-  CandleInterval.day1: CandleIntervalSpec(
-    label: '일',
-    limit: 90,
-    visibleCount: 32,
-  ),
-  CandleInterval.week1: CandleIntervalSpec(
-    label: '주',
-    limit: 72,
-    visibleCount: 24,
-  ),
-  CandleInterval.month1: CandleIntervalSpec(
-    label: '월',
-    limit: 48,
-    visibleCount: 18,
-  ),
+const Map<CandleInterval, String> candleIntervalLabels = {
+  CandleInterval.minute1: '1분',
+  CandleInterval.hour1: '1시간',
+  CandleInterval.hour4: '4시간',
+  CandleInterval.day1: '일',
+  CandleInterval.week1: '주',
+  CandleInterval.month1: '월',
 };
 
 /// `(거래소, 코인, 간격)`. 웹의 `requestKey` 를 대신한다(사양서 §4.3.7).
@@ -87,12 +53,6 @@ class CandleRequest {
   final String exchangeCode;
   final String symbol;
   final CandleInterval interval;
-
-  CandleIntervalSpec get spec => candleIntervalSpecs[interval]!;
-
-  int get limit => spec.limit;
-
-  int get visibleCount => spec.visibleCount;
 
   /// 봉 경계를 자르는 거래소 기준 시간대의 오프셋(분). 빗썸만 KST(+540)다.
   int get tzOffsetMinutes => ExchangeIds.candleTzOffsetMinutes(exchangeCode);

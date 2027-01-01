@@ -2,27 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../../core/format/formatters.dart';
 import '../../core/realtime/ticker_store.dart';
-import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
+import '../../core/widgets/coin_icon.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../core/widgets/profit_badge.dart';
 
 /// `ListView.builder(itemExtent:)` 의 고정 행 높이. 자식을 측정하지 않으므로 스크롤 중 위치
 /// 계산이 O(1) 이다(계획서 §4.2.5).
-const double kCoinRowHeight = 68;
+const double kCoinRowHeight = 57;
 
-/// 우측 숫자 묶음의 고정 폭. 가격 문자열의 폭이 바뀌어도 이 경계에서 리레이아웃이 멈춘다 —
-/// tight 제약을 받은 `RenderBox` 가 relayout boundary 가 된다(계획서 §4.2.5-4).
-///
-/// 거래대금을 축약 없이 전액으로 찍으므로(웹과 같다) 조 단위 열세 자리까지 들어갈 자리를 준다.
-const double _kNumericWidth = 200;
+/// 행 안쪽 좌우 여백. 표 제목 줄도 같은 값을 써야 글자 끝이 맞는다.
+const EdgeInsets kCoinRowPadding = EdgeInsets.symmetric(horizontal: 10);
 
-/// 거래대금 칸의 고정 폭. `900,000,000,000` 열다섯 글자가 12px 모노에서 약 108px 다.
-const double _kVolumeWidth = 116;
+/// 이름 · 현재가 · 전일대비 · 거래대금 칸의 너비 비율.
+abstract final class CoinColumns {
+  static const name = 33;
+  static const price = 27;
+  static const change = 23;
+  static const volume = 17;
+}
 
 /// 행 3분할(계획서 §4.2.5-3).
 ///
-/// ① 이름·심볼은 [ValueListenableBuilder] **바깥**이다 — 목록 수명 동안 한 번만 빌드된다.
+/// ① 아이콘·이름은 [ValueListenableBuilder] **바깥**이다 — 목록 수명 동안 한 번만 빌드된다.
 /// ② 숫자 3개는 [RowNotifier] 를 구독한다.
 /// ③ 플래시 테두리는 [FlashNotifier] 를 구독한다. 테두리 깜빡임이 숫자의 레이아웃을 다시
 ///    돌리지 않는다.
@@ -53,42 +55,53 @@ class CoinRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         height: kCoinRowHeight,
-        padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: context.tryptoColors.border),
-          ),
-        ),
+        padding: kCoinRowPadding,
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              flex: CoinColumns.name,
+              child: Row(
                 children: [
-                  Text(
-                    symbol,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TryptoText.symbol,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  // 아주 좁은 폰에서는 이름이 잘리지 않게 아이콘을 뺀다.
+                  if (MediaQuery.sizeOf(context).width >= 340) ...[
+                    CoinIcon(symbol: symbol, size: 34),
+                    const SizedBox(width: 9),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            height: 1.25,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          symbol,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: context.tryptoColors.subtleForeground,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: TryptoSpacing.sm),
-            SizedBox(
-              width: _kNumericWidth,
+            // 남은 칸을 꽉 채우므로 폭이 늘 같다. 가격 글자의 길이가 바뀌어도 이 경계에서
+            // 리레이아웃이 멈춘다(계획서 §4.2.5-4).
+            Expanded(
+              flex: CoinColumns.price + CoinColumns.change + CoinColumns.volume,
               child: RepaintBoundary(
                 child: ValueListenableBuilder<CoinRowState>(
                   valueListenable: row,
@@ -109,9 +122,8 @@ class CoinRow extends StatelessWidget {
   }
 }
 
-/// 시세가 바뀐 **현재가 숫자에만** 잠깐 얇은 테두리를 두른다(업비트 방식). 테두리 두께·여백은
-/// 플래시 유무와 무관하게 항상 차지하므로(색만 바뀐다) 깜빡여도 레이아웃이 흔들리지 않는다.
-/// 페이드하지 않으므로 `AnimatedContainer` 를 쓰지 않는다(사양서 §3.3.3).
+/// 시세가 바뀐 **현재가 숫자에만** 잠깐 얇은 테두리를 두른다(업비트 방식). 테두리는 숫자 밖에
+/// 겹쳐 그리므로 깜빡여도 레이아웃이 흔들리지 않는다. 페이드하지 않는다(사양서 §3.3.3).
 class _PriceFlash extends StatelessWidget {
   const _PriceFlash({required this.flash, required this.child});
 
@@ -122,25 +134,35 @@ class _PriceFlash extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.tryptoColors;
 
-    return ValueListenableBuilder<FlashDir?>(
-      valueListenable: flash,
-      builder: (context, dir, child) {
-        final color = switch (dir) {
-          null => Colors.transparent,
-          FlashDir.up => colors.positive,
-          FlashDir.down => colors.negative,
-          FlashDir.same => colors.flashNeutral,
-        };
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          decoration: BoxDecoration(
-            border: Border.all(color: color),
-            borderRadius: BorderRadius.circular(TryptoRadius.sm),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          left: -4,
+          right: -4,
+          top: -5,
+          bottom: -5,
+          child: ValueListenableBuilder<FlashDir?>(
+            valueListenable: flash,
+            builder: (context, dir, child) {
+              final color = switch (dir) {
+                null => null,
+                FlashDir.up => colors.positive,
+                FlashDir.down => colors.negative,
+                FlashDir.same => colors.flashNeutral,
+              };
+              if (color == null) return const SizedBox.shrink();
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: color),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              );
+            },
           ),
-          child: child,
-        );
-      },
-      child: child,
+        ),
+      ],
     );
   }
 }
@@ -164,60 +186,56 @@ class CoinNumbers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.tryptoColors;
 
     // 시세를 아직 받지 못한 코인이 있다(사양서 §4.2.1).
     final unpriced = price <= 0;
+    final blank = NumericText('-', color: colors.mutedForeground);
 
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
+    Widget cell(int flex, Widget child) => Expanded(
+      flex: flex,
+      child: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(left: 4),
+        // 좁은 폰에서는 억 단위 가격이 칸보다 길다. 잘라내지 않고 조금 줄여 담는다.
+        child: FittedBox(fit: BoxFit.scaleDown, child: child),
+      ),
+    );
+
+    return Row(
       children: [
-        _PriceFlash(
-          flash: flash,
-          child: NumericText(
-            unpriced
-                ? '-'
-                : '${getCurrencySymbol(baseCurrency)}'
-                      '${formatPrice(price, baseCurrency)}',
-            color: unpriced
-                ? theme.colorScheme.onSurfaceVariant
-                : context.profitColor(changeRate),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            // 배지는 내용만큼 넓어진다. 세 자릿수 등락률(+300.00%)이 들어와도 열 밖으로
-            // 밀지 않도록 남은 폭 안에 가둔다.
-            Flexible(
-              child: unpriced
-                  ? NumericText(
-                      '-',
-                      size: 12,
-                      weight: FontWeight.w500,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  : ProfitBadge(
-                      value: changeRate,
-                      text: formatChangeRate(changeRate),
-                    ),
-            ),
-            const SizedBox(width: TryptoSpacing.sm),
-            SizedBox(
-              width: _kVolumeWidth,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: NumericText(
-                  volume <= 0 ? '-' : formatVolume(volume, baseCurrency),
-                  size: 12,
-                  weight: FontWeight.w500,
-                  color: theme.colorScheme.onSurfaceVariant,
+        cell(
+          CoinColumns.price,
+          unpriced
+              ? blank
+              : _PriceFlash(
+                  flash: flash,
+                  child: NumericText(
+                    formatPrice(price, baseCurrency),
+                    weight: FontWeight.w700,
+                    color: colors.foreground,
+                  ),
                 ),
-              ),
-            ),
-          ],
+        ),
+        cell(
+          CoinColumns.change,
+          unpriced
+              ? blank
+              : ProfitBadge(
+                  value: changeRate,
+                  text: formatChangeRate(changeRate),
+                ),
+        ),
+        cell(
+          CoinColumns.volume,
+          volume <= 0
+              ? blank
+              : NumericText(
+                  formatVolume(volume, baseCurrency),
+                  size: 12.5,
+                  weight: FontWeight.w500,
+                  color: colors.mutedForeground,
+                ),
         ),
       ],
     );

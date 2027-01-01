@@ -8,6 +8,7 @@ import 'package:trypto/models/enums.dart';
 /// 스케일·히트테스트·뷰포트는 위젯 없이 고정한다(계획서 §7-6). `shouldRepaint` 게이트는
 /// 10단위 완료 조건 ③⑤의 증거다 — 실시간 봉이 화면 밖이면 repaint 가 0이다.
 void main() {
+  // 여백이 얼마든 계산식은 같다. 실제 차트 여백과 다른 값으로 잰다.
   const padding = EdgeInsets.only(left: 20, top: 20, right: 124, bottom: 42);
   const size = Size(960, 440);
 
@@ -27,14 +28,14 @@ void main() {
       expect(scale.plotWidth, 816);
       expect(scale.plotHeight, 378);
       expect(scale.slotWidth, 408);
-      // clamp(slotWidth × 0.62, 6, 16)
-      expect(scale.candleWidth, 16);
+      // clamp(slotWidth × 0.7, 1, 18)
+      expect(scale.candleWidth, 18);
     });
 
-    test('가격 범위에 8% 여백을 준다', () {
+    test('가격 범위에 6% 여백을 준다', () {
       // range = 200 - 100 = 100
-      expect(scale.paddedMin, 92);
-      expect(scale.paddedMax, 208);
+      expect(scale.paddedMin, 94);
+      expect(scale.paddedMax, 206);
     });
 
     test('저가가 0 이어도 paddedMin 은 음수가 되지 않는다', () {
@@ -44,7 +45,7 @@ void main() {
 
     test('모든 값이 같으면 range 는 최댓값의 2% 다', () {
       final flat = CandleScale.of(size, padding, [candle(0, 100, 100)]);
-      expect(flat.paddedMax - flat.paddedMin, closeTo(2 * 0.08 * 2, 1e-9));
+      expect(flat.paddedMax - flat.paddedMin, closeTo(2 * 0.06 * 2, 1e-9));
     });
 
     test('getX 는 슬롯 중앙이고 getY 는 위가 고가다', () {
@@ -57,7 +58,7 @@ void main() {
     test('히트 테스트 허용 오차는 slotWidth 다 — 손가락이 캔들을 가린다', () {
       expect(scale.hitTest(scale.getX(0)), 0);
       expect(scale.hitTest(scale.getX(1)), 1);
-      // 캔들 중심에서 candleWidth(16) 를 한참 벗어나도 같은 슬롯이면 잡힌다.
+      // 캔들 중심에서 candleWidth(18) 를 한참 벗어나도 같은 슬롯이면 잡힌다.
       expect(scale.hitTest(scale.getX(1) - 100), 1);
       expect(scale.hitTest(-500), isNull);
       expect(scale.hitTest(5000), isNull);
@@ -152,6 +153,9 @@ void main() {
       grid: Color(0xFFE8E6E1),
       label: Color(0xFF7C7C8A),
       crosshair: Color(0xFF1A1A2E),
+      lastLine: Color(0xFF7C4DE8),
+      lastTag: Color(0xFF7C4DE8),
+      onLastTag: Color(0xFFFFFFFF),
       baseCurrency: 'KRW',
     );
 

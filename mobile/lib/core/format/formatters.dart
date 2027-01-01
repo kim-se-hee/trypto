@@ -9,6 +9,11 @@ const String _locale = 'en_US';
 /// `NumberFormat` 생성자는 패턴 문자열을 파싱한다. 함수 안에서 만들면 티커 갱신마다
 /// 프레임당 수백 µs 를 그냥 버린다(계획서 §4.2.5-9). 최상위에 한 번만 만든다.
 final NumberFormat _grp = NumberFormat('#,##0.###', _locale); // 소수 0~3 (기본)
+// 거래소처럼 싼 코인일수록 소수를 더 길게 적는다. 16.0 · 5.90 · 0.524
+final NumberFormat _f1to3 = NumberFormat('#,##0.0##', _locale);
+final NumberFormat _f2to3 = NumberFormat('#,##0.00#', _locale);
+final NumberFormat _f3to8 = NumberFormat('#,##0.000#####', _locale);
+final NumberFormat _upto8 = NumberFormat('#,##0.########', _locale);
 final NumberFormat _int0 = NumberFormat('#,##0', _locale); // 소수 0
 final NumberFormat _upto2 = NumberFormat('#,##0.##', _locale); // 소수 0~2
 final NumberFormat _fix2 = NumberFormat('#,##0.00', _locale); // 소수 정확히 2
@@ -106,7 +111,7 @@ String formatQuantity(double quantity) {
   return _f4to8.format(quantity);
 }
 
-/// 가격. **통화 기호를 붙이지 않는다** — 필요하면 호출부가 [getCurrencySymbol] 을 앞에 잇는다. §8.5.7
+/// 가격. **통화 기호를 붙이지 않는다**. §8.5.7
 String formatPrice(double price, String baseCurrency) {
   if (baseCurrency == 'SOL') {
     if (price >= 1) return _fix4.format(price);
@@ -118,21 +123,50 @@ String formatPrice(double price, String baseCurrency) {
     if (price >= 1) return _f2to4.format(price);
     return _f4to8.format(price);
   }
-  return _grp.format(price);
+  final abs = price.abs();
+  if (abs >= 100 || abs == 0) return _grp.format(price);
+  if (abs >= 10) return _f1to3.format(price);
+  if (abs >= 1) return _f2to3.format(price);
+  return _f3to8.format(price);
 }
 
-/// 거래대금. 억/만 축약을 하지 않는다. §8.5.8
+/// 전일 대비 오르내린 금액. 부호를 함께 적는다.
+String formatPriceChange(double change, String baseCurrency) {
+  final abs = change.abs();
+  return withSign(
+    change,
+    baseCurrency == 'USDT'
+        ? formatPrice(abs, baseCurrency)
+        : _upto8.format(abs),
+  );
+}
+
+/// 오르면 +, 내리면 − 를 앞에 붙인다. 이미 절댓값으로 적은 글자를 받는다.
+String withSign(num value, String text) {
+  if (value > 0) return '+$text';
+  if (value < 0) return '\u2212$text';
+  return text;
+}
+
+/// 거래대금. 좁은 칸에 들어가도록 큰 단위로 줄인다. 1,294억 · 3,200만 · $1.3B
 String formatVolume(double volume, String baseCurrency) {
-  if (baseCurrency == 'SOL') return '◎${_grp.format(volume)}';
-  if (baseCurrency == 'USDT') return '\$${_grp.format(volume)}';
-  return _grp.format(volume);
+  if (baseCurrency == 'USDT') {
+    for (final (size, unit) in const [(1e9, 'B'), (1e6, 'M'), (1e3, 'K')]) {
+      if (volume >= size) {
+        return '\$${(volume / size).toStringAsFixed(1)}$unit';
+      }
+    }
+    return '\$${volume.floor()}';
+  }
+  if (volume >= 1e8) return '${_int0.format((volume / 1e8).floor())}억';
+  if (volume >= _man) return '${_int0.format((volume / _man).floor())}만';
+  return _int0.format(volume.floor());
 }
 
-/// 변동률. 입력은 비율이다(0.0234 = 2.34%). 0 에는 `+` 가 붙지 않고, 천단위 구분자도 없다. §8.5.9
+/// 변동률. 입력은 비율이다(0.0234 = 2.34%). 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
 String formatChangeRate(double rate) {
-  final percent = rate * 100;
-  final sign = percent > 0 ? '+' : '';
-  return '$sign${percent.toStringAsFixed(2)}%';
+  final percent = double.parse((rate * 100).toStringAsFixed(2));
+  return withSign(percent, '${percent.abs().toStringAsFixed(2)}%');
 }
 
 /// 수익률. **입력은 퍼센트 값 그 자체다**(12.34 → `+12.34%`). 티커 [formatChangeRate] 의 입력이
@@ -141,13 +175,6 @@ String formatProfitPercent(double percent) {
   final sign = percent > 0 ? '+' : '';
   return '$sign${percent.toStringAsFixed(2)}%';
 }
-
-/// 통화 기호. USDT 는 빈 문자열이다. §8.5.10
-String getCurrencySymbol(String baseCurrency) => switch (baseCurrency) {
-  'KRW' => '₩',
-  'SOL' => '◎',
-  _ => '',
-};
 
 /// 소액 자산 필터 기준값. §8.5.11
 const Map<String, double> smallAmountThresholds = {'KRW': 1000, 'USDT': 1};

@@ -8,13 +8,7 @@ import '../../core/theme/trypto_colors.dart';
 import '../../models/candle.dart';
 import '../../models/enums.dart';
 import 'candle_scale.dart';
-
-/// y축 가격 라벨과 툴팁 시/고/저/종의 표기(웹 `formatAxisLabel`).
-///
-/// 억/만으로 줄이지 않는다 — 축약하면 2천원 단위가 사라지고, USDT 저가 코인에서는 눈금 네 개가
-/// 전부 같은 값으로 뭉개진다. 기호 방향은 통화마다 다르다(KRW `₩` 접두, USDT 는 없음).
-String formatAxisLabel(double value, String baseCurrency) =>
-    '${getCurrencySymbol(baseCurrency)}${formatPrice(value, baseCurrency)}';
+import 'chart_ticks.dart';
 
 /// 페인터가 쓰는 색·서체. `BuildContext` 는 페인트 시점에 없다.
 @immutable
@@ -25,6 +19,9 @@ class CandleChartTheme {
     required this.grid,
     required this.label,
     required this.crosshair,
+    required this.lastLine,
+    required this.lastTag,
+    required this.onLastTag,
     required this.baseCurrency,
   });
 
@@ -33,9 +30,12 @@ class CandleChartTheme {
     return CandleChartTheme(
       positive: colors.positive,
       negative: colors.negative,
-      grid: context.tryptoColors.border,
-      label: context.tryptoColors.mutedForeground,
-      crosshair: context.tryptoColors.foreground,
+      grid: colors.divider,
+      label: colors.subtleForeground,
+      crosshair: colors.foreground,
+      lastLine: colors.link,
+      lastTag: colors.brand,
+      onLastTag: colors.onBrand,
       baseCurrency: baseCurrency,
     );
   }
@@ -45,6 +45,11 @@ class CandleChartTheme {
   final Color grid;
   final Color label;
   final Color crosshair;
+
+  /// 현재가 점선과 오른쪽 이름표.
+  final Color lastLine;
+  final Color lastTag;
+  final Color onLastTag;
   final String baseCurrency;
 
   @override
@@ -55,12 +60,32 @@ class CandleChartTheme {
       other.grid == grid &&
       other.label == label &&
       other.crosshair == crosshair &&
+      other.lastLine == lastLine &&
+      other.lastTag == lastTag &&
+      other.onLastTag == onLastTag &&
       other.baseCurrency == baseCurrency;
 
   @override
   int get hashCode =>
-      Object.hash(positive, negative, grid, label, crosshair, baseCurrency);
+      Object.hash(
+        positive,
+        negative,
+        grid,
+        label,
+        crosshair,
+        lastLine,
+        lastTag,
+        onLastTag,
+        baseCurrency,
+      );
 }
+
+/// 눈금 사이 최소 간격(px).
+const double _kPriceTickGap = 58;
+const double _kTimeTickGap = 56;
+
+/// 현재가 이름표에서 이만큼 안에 있는 가격 글자는 겹친다.
+const double _kTagClearance = 19;
 
 /// 캔들·격자·축. 크로스헤어는 별개 레이어다 — 손가락이 움직여도 이 레이어는 다시 칠하지
 /// 않는다.
@@ -101,98 +126,75 @@ class CandlePainter extends CustomPainter {
   void _paintGrid(Canvas canvas, Size size, CandleScale scale) {
     final line = Paint()
       ..color = theme.grid
-      ..strokeWidth = 1;
-    final step = (scale.paddedMax - scale.paddedMin) / 3;
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    final right = size.width - kChartPadding.right;
 
-    for (var i = 0; i < 4; i++) {
-      final price = scale.paddedMax - step * i;
+    for (final price in _ticksOf(scale)) {
       final y = scale.getY(price);
       _dashedLine(
         canvas,
         Offset(kChartPadding.left, y),
-        Offset(size.width - kChartPadding.right, y),
+        Offset(right, y),
         line,
-        dash: 4,
-        gap: 6,
+        dash: 1,
+        gap: 7,
       );
-      final label = _text(
-        formatAxisLabel(price, theme.baseCurrency),
-        theme.label,
-      );
-      // 축약을 하지 않으므로 라벨이 축 폭을 넘길 수 있다. 넘치면 캔버스 오른쪽 끝에 붙인다.
-      final x = math.min(
-        size.width - kChartPadding.right + 6,
-        size.width - label.width,
-      );
-      label.paint(canvas, Offset(x, y - label.height / 2));
     }
   }
 
   void _paintCandles(Canvas canvas, CandleScale scale) {
-    final wick = Paint()
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    final body = Paint()..style = PaintingStyle.fill;
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = kCandleStroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint();
 
     for (var i = 0; i < visible.length; i++) {
       final candle = visible[i];
       final color = candle.close >= candle.open ? theme.positive : theme.negative;
-      wick.color = color;
-      body.color = color;
+      outline.color = color;
+      fill.color = color;
 
       final x = scale.getX(i);
       canvas.drawLine(
         Offset(x, scale.getY(candle.high)),
         Offset(x, scale.getY(candle.low)),
-        wick,
+        outline,
       );
 
       final openY = scale.getY(candle.open);
       final closeY = scale.getY(candle.close);
       final top = math.min(openY, closeY);
-      // 시가와 종가가 같아도 한 줄은 보여야 한다.
-      final height = math.max(2.0, (closeY - openY).abs());
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            x - scale.candleWidth / 2,
-            top,
-            scale.candleWidth,
-            height,
-          ),
-          const Radius.circular(2),
-        ),
-        body,
+      final body = Rect.fromLTWH(
+        x - scale.candleWidth / 2,
+        top,
+        scale.candleWidth,
+        (closeY - openY).abs(),
       );
+      // 시가와 종가가 같아도 윤곽선이 한 줄로 남는다.
+      canvas
+        ..drawRect(body, fill)
+        ..drawRect(body, outline);
     }
   }
 
   void _paintTimeAxis(Canvas canvas, Size size, CandleScale scale) {
-    final step = math.max(1, visible.length ~/ 4);
-    final y = size.height - kChartPadding.bottom + 4;
+    final ticks = timeTicks(
+      [for (final candle in visible) candle.time],
+      interval,
+      (_kTimeTickGap / scale.slotWidth).ceil(),
+    );
 
-    for (var i = 0; i < visible.length; i++) {
-      if (i % step != 0 && i != visible.length - 1) continue;
-      final label = _text(_timeLabel(visible[i].time), theme.label);
-      final x = (scale.getX(i) - label.width / 2).clamp(
+    for (final tick in ticks) {
+      final label = _text(tick.label, theme.label);
+      final x = (scale.getX(tick.index) - label.width / 2).clamp(
         0.0,
         size.width - label.width,
       );
-      label.paint(canvas, Offset(x, y));
+      label.paint(canvas, Offset(x, size.height - label.height));
     }
-  }
-
-  /// 봉 시각은 UTC 로 들고 다닌다. 로컬 변환은 여기서만 한다.
-  String _timeLabel(DateTime bucket) {
-    final time = bucket.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    return switch (interval) {
-      CandleInterval.minute1 => '${two(time.hour)}:${two(time.minute)}',
-      CandleInterval.hour1 ||
-      CandleInterval.hour4 => '${time.month}/${time.day} ${time.hour}시',
-      CandleInterval.month1 => '${two(time.year % 100)}. ${time.month}',
-      CandleInterval.day1 || CandleInterval.week1 => '${time.month}/${time.day}',
-    };
   }
 
   @override
@@ -272,6 +274,84 @@ class CrosshairPainter extends CustomPainter {
   }
 }
 
+List<double> _ticksOf(CandleScale scale) => priceTicks(
+  scale.paddedMin,
+  scale.paddedMax,
+  math.max(2, scale.plotHeight ~/ _kPriceTickGap),
+);
+
+/// 오른쪽 가격 글자와 현재가 이름표. 캔들 레이어와 나눠 둔다 — 과거로 밀어 둔 동안에도
+/// 현재가는 계속 움직이는데, 그때마다 봉을 전부 다시 칠할 이유가 없다.
+class PriceAxisPainter extends CustomPainter {
+  const PriceAxisPainter({
+    required this.price,
+    required this.scale,
+    required this.theme,
+  });
+
+  /// 현재가.
+  final double price;
+  final CandleScale scale;
+  final CandleChartTheme theme;
+
+  /// 현재가가 보이는 가격 범위를 벗어났으면 null 이고 이름표를 그리지 않는다.
+  double? get lastY => price >= scale.paddedMin && price <= scale.paddedMax
+      ? scale.getY(price)
+      : null;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = lastY;
+    final right = size.width - kChartPadding.right;
+
+    for (final tick in _ticksOf(scale)) {
+      final tickY = scale.getY(tick);
+      // 이름표에 반쯤 가려지는 가격은 적지 않는다.
+      if (y != null && (tickY - y).abs() < _kTagClearance) continue;
+      final label = _text(formatPrice(tick, theme.baseCurrency), theme.label);
+      label.paint(canvas, Offset(right + 10, tickY - label.height / 2));
+    }
+    if (y == null) return;
+
+    _dashedLine(
+      canvas,
+      Offset(kChartPadding.left, y),
+      Offset(right, y),
+      Paint()
+        ..color = theme.lastLine
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+      dash: 2,
+      gap: 5,
+    );
+
+    final label = _text(
+      formatPrice(price, theme.baseCurrency),
+      theme.onLastTag,
+      weight: FontWeight.w700,
+    );
+    final tag = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        right + 3,
+        y - label.height / 2 - 3,
+        label.width + 14,
+        label.height + 7,
+      ),
+      const Radius.circular(9),
+    );
+    canvas.drawRRect(tag, Paint()..color = theme.lastTag);
+    label.paint(canvas, Offset(right + 10, y - label.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(PriceAxisPainter old) =>
+      old.price != price ||
+      old.scale.paddedMin != scale.paddedMin ||
+      old.scale.paddedMax != scale.paddedMax ||
+      old.scale.plotHeight != scale.plotHeight ||
+      old.theme != theme;
+}
+
 void _dashedLine(
   Canvas canvas,
   Offset from,
@@ -291,10 +371,14 @@ void _dashedLine(
   }
 }
 
-TextPainter _text(String value, Color color) => TextPainter(
+TextPainter _text(
+  String value,
+  Color color, {
+  FontWeight weight = FontWeight.w500,
+}) => TextPainter(
   text: TextSpan(
     text: value,
-    style: TryptoText.numeric(size: 10, weight: FontWeight.w500, color: color),
+    style: TryptoText.numeric(size: 12, weight: weight, color: color),
   ),
   textDirection: TextDirection.ltr,
 )..layout();

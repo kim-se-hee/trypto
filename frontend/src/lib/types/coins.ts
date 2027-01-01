@@ -1,4 +1,4 @@
-import { BITHUMB_PRICE_STEPS, UPBIT_PRICE_STEPS } from "@/lib/price-step";
+import { BITHUMB_PRICE_STEPS, UPBIT_PRICE_STEPS, type PriceStep } from "@/lib/price-step";
 
 export interface CoinData {
   symbol: string;
@@ -59,3 +59,10 @@ export const EXCHANGES = [
   { id: 2, key: "bithumb", name: "빗썸", type: "CEX" as const, baseCurrency: "KRW", feeRate: 0.0025, minOrderAmount: 5000, priceSteps: BITHUMB_PRICE_STEPS },
   { id: 3, key: "binance", name: "바이낸스", type: "CEX" as const, baseCurrency: "USDT", feeRate: 0.001, minOrderAmount: 5, priceSteps: [] },
 ];
+
+export type Exchange = (typeof EXCHANGES)[number];
+
+/** 이 코인의 주문 가격이 움직이는 단위. 코인마다 다른 거래소(바이낸스)는 코인이 들고 있는 값을 쓴다. */
+export function priceStepsOf(exchange: Exchange, coin: CoinData): PriceStep[] {
+  return coin.tickSize ? [{ from: 0, step: coin.tickSize }] : exchange.priceSteps;
+}

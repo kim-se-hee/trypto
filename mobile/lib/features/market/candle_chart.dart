@@ -3,16 +3,21 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
+import '../../core/format/formatters.dart';
 import '../../core/realtime/ticker_store.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
-import '../../core/widgets/numeric_text.dart';
 import '../../models/candle.dart';
+import '../../models/enums.dart';
 import 'candle_painter.dart';
 import 'candle_repository.dart';
 import 'candle_scale.dart';
 import 'live_candles.dart';
+
+final DateFormat _dateTime = DateFormat('MM-dd HH:mm', 'en_US');
+final DateFormat _date = DateFormat('yyyy-MM-dd', 'en_US');
 
 /// 실시간 봉의 소유자. **Riverpod 은 이 객체를 들고만 있고 틱은 통과하지 않는다** — 접기는
 /// `TickerStore` 가 매 틱 동기로 호출한다(계획서 §5.4 ②).
@@ -50,8 +55,8 @@ class CandleChart extends ConsumerStatefulWidget {
 class _CandleChartState extends ConsumerState<CandleChart> {
   final ValueNotifier<int?> _crosshair = ValueNotifier(null);
 
-  late CandleViewport _viewport = CandleViewport(
-    visibleCount: widget.request.visibleCount,
+  CandleViewport _viewport = const CandleViewport(
+    visibleCount: kInitialVisibleCount,
   );
   late CandleViewport _gestureBase = _viewport;
 
@@ -230,27 +235,16 @@ class _CandleChartState extends ConsumerState<CandleChart> {
     final theme = CandleChartTheme.of(context, widget.baseCurrency);
     final empty = _server.isEmpty && _folder!.live.isEmpty;
 
-    return Column(
-      children: [
-        SizedBox(height: 44, child: _tooltip(context)),
-        Expanded(
-          child: empty
-              ? Center(
-                  child: candles.isLoading
-                      ? const CircularProgressIndicator()
-                      : Text(
-                          '캔들 데이터가 부족합니다',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                )
-              : _chart(theme),
-        ),
-      ],
+    if (!empty) return _chart(theme);
+    return Center(
+      child: candles.isLoading
+          ? const CircularProgressIndicator()
+          : Text(
+              '캔들 데이터가 부족합니다',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: context.tryptoColors.mutedForeground,
+              ),
+            ),
     );
   }
 
@@ -294,6 +288,22 @@ class _CandleChartState extends ConsumerState<CandleChart> {
                   },
                 ),
               ),
+              RepaintBoundary(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _folder!.revision,
+                  builder: (context, revision, child) {
+                    final merged = _merged;
+                    return CustomPaint(
+                      size: _size,
+                      painter: PriceAxisPainter(
+                        price: merged[merged.length - 1].close,
+                        scale: _scaleOf(merged, merged.length),
+                        theme: theme,
+                      ),
+                    );
+                  },
+                ),
+              ),
               // 크로스헤어가 움직여도 캔들 레이어는 다시 칠하지 않는다(그 반대도 마찬가지다).
               RepaintBoundary(
                 child: ListenableBuilder(
@@ -318,6 +328,7 @@ class _CandleChartState extends ConsumerState<CandleChart> {
                   },
                 ),
               ),
+              Positioned(top: 0, left: 0, right: 0, child: _candleInfo()),
             ],
           ),
         );
@@ -325,77 +336,51 @@ class _CandleChartState extends ConsumerState<CandleChart> {
     );
   }
 
-  /// 툴팁은 차트 위 **고정 패널**이다. 손가락이 가리는 자리에 띄우지 않는다.
-  Widget _tooltip(BuildContext context) {
-    final theme = Theme.of(context);
+  /// 길게 누르고 있는 봉의 시세. 손가락에 가리지 않게 차트 맨 위에 적는다.
+  Widget _candleInfo() {
+    final colors = context.tryptoColors;
+    final style = TryptoText.numeric(size: 12.5, color: colors.foreground);
 
     return ValueListenableBuilder<int?>(
       valueListenable: _crosshair,
       builder: (context, index, child) {
         final merged = _merged;
         if (index == null || index < 0 || index >= merged.length) {
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TryptoSpacing.screen,
-              ),
-              child: Text(
-                '길게 눌러 시세를 확인하세요',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          );
+          return const SizedBox.shrink();
         }
 
         final candle = merged[index];
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
-          padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.sm),
-          decoration: BoxDecoration(
-            color: context.tryptoColors.muted,
-            borderRadius: BorderRadius.circular(TryptoRadius.md),
-          ),
-          child: Row(
+          padding: const EdgeInsets.only(bottom: 6),
+          color: colors.card,
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 2,
             children: [
-              Expanded(
-                flex: 3,
-                child: Text(
-                  _stamp(candle.time),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall,
-                ),
+              Text(
+                _stamp(candle.time),
+                style: style.copyWith(color: colors.subtleForeground),
               ),
               for (final (label, value) in [
-                ('시', candle.open),
-                ('고', candle.high),
-                ('저', candle.low),
-                ('종', candle.close),
+                ('시가', candle.open),
+                ('고가', candle.high),
+                ('저가', candle.low),
+                ('종가', candle.close),
               ])
-                Expanded(
-                  flex: 4,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                Text.rich(
+                  TextSpan(
                     children: [
-                      Text(
-                        label,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      TextSpan(
+                        text: '$label ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          color: colors.subtleForeground,
                         ),
                       ),
-                      const SizedBox(width: 2),
-                      Flexible(
-                        child: NumericText(
-                          formatAxisLabel(value, widget.baseCurrency),
-                          size: 11,
-                          weight: FontWeight.w500,
-                        ),
-                      ),
+                      TextSpan(text: formatPrice(value, widget.baseCurrency)),
                     ],
                   ),
+                  style: style,
                 ),
             ],
           ),
@@ -407,8 +392,11 @@ class _CandleChartState extends ConsumerState<CandleChart> {
   /// 봉 시각은 UTC 로 들고 다닌다. 로컬 변환은 여기서만 한다.
   String _stamp(DateTime bucket) {
     final time = bucket.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${two(time.year % 100)}.${two(time.month)}.${two(time.day)} '
-        '${two(time.hour)}:${two(time.minute)}';
+    return switch (widget.request.interval) {
+      CandleInterval.minute1 ||
+      CandleInterval.hour1 ||
+      CandleInterval.hour4 => _dateTime.format(time),
+      _ => _date.format(time),
+    };
   }
 }

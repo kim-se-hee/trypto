@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/trypto_colors.dart';
 import 'numeric_text.dart';
 
-/// 웹 Badge (§8.6.4) — 알약, 좌우 8·상하 2, 12/w500, 아이콘 12 · 간격 4.
+/// 알약 모양 배지. 아이콘 12 · 간격 4.
 class TryptoBadge extends StatelessWidget {
   const TryptoBadge({
     super.key,
@@ -12,6 +12,7 @@ class TryptoBadge extends StatelessWidget {
     this.background,
     this.icon,
     this.numeric = false,
+    this.fontSize = 12,
   });
 
   final String label;
@@ -19,13 +20,19 @@ class TryptoBadge extends StatelessWidget {
   final Color? background;
   final IconData? icon;
 
-  /// 수치 배지(등락률·수익률)는 모노스페이스로 그린다.
+  /// 수치 배지(등락률·수익률)는 굵게 그린다.
   final bool numeric;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final text = numeric
-        ? NumericText(label, size: 12, weight: FontWeight.w500, color: foreground)
+        ? NumericText(
+            label,
+            size: fontSize,
+            weight: FontWeight.w700,
+            color: foreground,
+          )
         : Text(
             label,
             style: Theme.of(
@@ -55,30 +62,30 @@ class TryptoBadge extends StatelessWidget {
   }
 }
 
-/// 등락률·수익률 배지. 양수는 초록, 음수는 빨강, **0 은 배경 없이 보조색**
-/// 이다 (§5.1.5, §8.1.3 알파 표).
+/// 등락률·수익률 배지. 양수는 초록, 음수는 빨강, 0 은 색을 입히지 않은 회색이다.
 class ProfitBadge extends StatelessWidget {
   const ProfitBadge({
     super.key,
     required this.value,
     required this.text,
     this.showTrendIcon = false,
+    this.fontSize = 12.5,
   });
 
   /// 색과 부호 판정에만 쓴다. 표시 문자열은 [text] 가 이미 포맷된 값이다.
   final num value;
   final String text;
   final bool showTrendIcon;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tryptoColors;
-    final scheme = Theme.of(context).colorScheme;
 
-    final (Color fg, Color? bg) = switch (value) {
+    final (Color fg, Color bg) = switch (value) {
       > 0 => (colors.positive, colors.positiveSoft),
       < 0 => (colors.negative, colors.negativeSoft),
-      _ => (scheme.onSurfaceVariant, null),
+      _ => (colors.mutedForeground, colors.muted),
     };
 
     return TryptoBadge(
@@ -86,6 +93,7 @@ class ProfitBadge extends StatelessWidget {
       foreground: fg,
       background: bg,
       numeric: true,
+      fontSize: fontSize,
       icon: showTrendIcon && value != 0
           ? (value > 0 ? Icons.arrow_drop_up : Icons.arrow_drop_down)
           : null,

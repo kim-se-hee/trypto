@@ -84,7 +84,7 @@ void main() {
     expect(identical(btcBefore, btcAfter), isFalse);
     expect(identical(ethBefore, ethAfter), isTrue);
     expect(btcAfter.price, 123456);
-    expect(find.text('₩123,456'), findsOneWidget);
+    expect(find.text('123,456'), findsOneWidget);
   });
 
   testWidgets('플래시 테두리는 숫자 위젯을 다시 만들지 않는다', (tester) async {

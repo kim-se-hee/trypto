@@ -35,12 +35,24 @@ class ExchangeSegment<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.tone = SegmentTone.plain,
+    this.height = 46,
+    this.fontSize = 15,
+    this.track,
+    this.fullWidth = true,
   });
 
   final List<SegmentItem<T>> items;
   final T value;
   final ValueChanged<T> onChanged;
   final SegmentTone tone;
+  final double height;
+  final double fontSize;
+
+  /// 뒤에 깔리는 바탕색. 카드 밖에 놓을 때만 준다.
+  final Color? track;
+
+  /// 거짓이면 글자 길이만큼만 차지한다.
+  final bool fullWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -63,55 +75,53 @@ class ExchangeSegment<T> extends StatelessWidget {
       ),
     };
 
+    Widget cell(SegmentItem<T> item) => Semantics(
+      button: true,
+      selected: item.value == value,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(item.value),
+        child: Container(
+          alignment: Alignment.center,
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          padding: fullWidth
+              ? null
+              : const EdgeInsets.symmetric(horizontal: 11),
+          decoration: item.value == value
+              ? ShapeDecoration(
+                  color: background,
+                  shape: EdgeBorder(radius: 17, edgeColor: edge, edgeWidth: 2),
+                )
+              : null,
+          child: Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: labelStyle?.copyWith(
+              fontSize: fontSize,
+              fontWeight: item.value == value
+                  ? FontWeight.w700
+                  : FontWeight.w600,
+              color: item.value == value ? foreground : colors.mutedForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+
     return Container(
-      height: 46,
+      height: height,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: colors.muted,
+        color: track ?? colors.muted,
         border: Border.all(color: colors.input),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
+        mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
         children: [
           for (final item in items)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: item.value == value,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(item.value),
-                  child: Container(
-                    alignment: Alignment.center,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                    decoration: item.value == value
-                        ? ShapeDecoration(
-                            color: background,
-                            shape: EdgeBorder(
-                              radius: 17,
-                              edgeColor: edge,
-                              edgeWidth: 2,
-                            ),
-                          )
-                        : null,
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle?.copyWith(
-                        fontSize: 15,
-                        fontWeight: item.value == value
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                        color: item.value == value
-                            ? foreground
-                            : colors.mutedForeground,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            fullWidth ? Expanded(child: cell(item)) : cell(item),
         ],
       ),
     );

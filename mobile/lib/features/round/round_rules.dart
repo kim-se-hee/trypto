@@ -137,7 +137,7 @@ abstract final class EmergencyFundingPolicy {
     if (amount <= 0) return '투입 금액을 입력해 주세요.';
     if (baseCurrency == 'USDT') return null;
     if (amount > limit) {
-      return '상한을 초과했습니다. ${formatGrouped(limit)}원 이하로 입력해주세요.';
+      return '1회 상한 ${formatGrouped(limit)}원을 넘을 수 없습니다.';
     }
     return null;
   }

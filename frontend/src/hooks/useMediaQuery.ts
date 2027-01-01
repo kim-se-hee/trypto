@@ -22,3 +22,8 @@ export function useMediaQuery(query: string): boolean {
 export function useIsMobile(): boolean {
   return useMediaQuery("(max-width: 639px)");
 }
+
+/** tailwind 의 md(768px) 아래. 위 메뉴가 아래로 내려가고 화면을 한 단으로 쓰는 폭이다. */
+export function useIsNarrow(): boolean {
+  return useMediaQuery("(max-width: 767px)");
+}

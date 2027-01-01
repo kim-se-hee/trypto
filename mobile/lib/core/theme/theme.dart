@@ -167,6 +167,22 @@ abstract final class TryptoButtons {
     );
   }
 
+  static ButtonStyle highlight(BuildContext context) {
+    final colors = context.tryptoColors;
+    return _raised(
+      background: colors.highlight,
+      foreground: colors.onHighlight,
+      edge: colors.highlightEdge,
+    );
+  }
+
+  /// 화면 아래에 크게 놓는 버튼의 크기. 색은 버튼 변형이 정한다.
+  static ButtonStyle large(ButtonStyle? base, {double height = 56}) =>
+      (base ?? const ButtonStyle()).copyWith(
+        minimumSize: WidgetStatePropertyAll(Size(0, height)),
+        textStyle: WidgetStatePropertyAll(_display(19, 1.25)),
+      );
+
   static ButtonStyle link(BuildContext context) => TextButton.styleFrom(
     foregroundColor: context.tryptoColors.link,
     minimumSize: const Size(0, 36),
@@ -202,9 +218,17 @@ abstract final class TryptoButtons {
           edgeWidth: states.contains(WidgetState.pressed)
               ? _pressedEdgeWidth
               : _edgeWidth,
-          side: side,
         );
       }),
+      // 모양에만 테두리를 주면 버튼의 기본 테두리가 덮어쓴다.
+      side: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.disabled) && side != BorderSide.none
+            ? side.copyWith(
+                color: side.color.withValues(alpha: _disabledOpacity),
+              )
+            : side,
+      ),
     );
   }
 
