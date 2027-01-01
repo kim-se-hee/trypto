@@ -9,6 +9,7 @@ import ksh.tryptobackend.wallet.domain.vo.TransferType;
 public record TransferHistoryResponse(
         Long transferId,
         TransferType type,
+        Long counterpartWalletId,
         Long coinId,
         String coinSymbol,
         BigDecimal amount,
@@ -20,6 +21,7 @@ public record TransferHistoryResponse(
         return new TransferHistoryResponse(
                 result.transferId(),
                 result.type(),
+                result.counterpartWalletId(),
                 result.coinId(),
                 result.coinSymbol(),
                 result.amount(),
