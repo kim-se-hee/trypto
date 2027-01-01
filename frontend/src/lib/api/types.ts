@@ -37,3 +37,10 @@ export function isApiClientError(error: unknown): error is ApiClientError {
   return error instanceof ApiClientError;
 }
 
+/** 화면에 그대로 보여 줄 오류 문구. 서버가 보낸 문구가 있으면 그것을 쓴다. */
+export function toReadableError(error: unknown): string {
+  if (isApiClientError(error)) {
+    return error.message || error.code;
+  }
+  return "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+}

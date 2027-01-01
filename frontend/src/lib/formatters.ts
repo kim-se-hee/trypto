@@ -83,27 +83,57 @@ export function formatPrice(price: number, baseCurrency: string): string {
     if (price >= 1) return price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
     return price.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 8 });
   }
-  return price.toLocaleString("ko-KR");
+  // 거래소처럼 싼 코인일수록 소수를 더 길게 적는다. 16.0 · 5.90 · 0.524
+  const abs = Math.abs(price);
+  const minimumFractionDigits = abs >= 100 || abs === 0 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
+  return price.toLocaleString("ko-KR", {
+    minimumFractionDigits,
+    maximumFractionDigits: abs >= 1 ? 3 : 8,
+  });
+}
+
+/** 전일 대비 오르내린 금액. 부호를 함께 적는다. */
+export function formatPriceChange(change: number, baseCurrency: string): string {
+  const abs = Math.abs(change);
+  const text =
+    baseCurrency === "USDT"
+      ? formatPrice(abs, baseCurrency)
+      : abs.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
+  return withSign(change, text);
 }
 
 // ── 거래대금 포맷 ──────────────────────────────────────────
 
+const USDT_VOLUME_UNITS: [number, string][] = [
+  [1_000_000_000, "B"],
+  [1_000_000, "M"],
+  [1_000, "K"],
+];
+
+/** 좁은 칸에 들어가도록 큰 단위로 줄인다. 1,294억 · 3,200만 · $1.3B */
 export function formatVolume(volume: number, baseCurrency: string): string {
-  if (baseCurrency === "SOL") {
-    return `◎${volume.toLocaleString("en-US")}`;
-  }
   if (baseCurrency === "USDT") {
-    return `$${volume.toLocaleString("en-US")}`;
+    const unit = USDT_VOLUME_UNITS.find(([size]) => volume >= size);
+    return unit ? `$${(volume / unit[0]).toFixed(1)}${unit[1]}` : `$${Math.floor(volume)}`;
   }
-  return volume.toLocaleString("ko-KR");
+  if (volume >= 1_0000_0000) return `${Math.floor(volume / 1_0000_0000).toLocaleString("ko-KR")}억`;
+  if (volume >= 1_0000) return `${Math.floor(volume / 1_0000).toLocaleString("ko-KR")}만`;
+  return Math.floor(volume).toLocaleString("ko-KR");
 }
 
 // ── 변동률 포맷 ──────────────────────────────────────────
 
 export function formatChangeRate(rate: number): string {
-  const percent = rate * 100;
-  const sign = percent > 0 ? "+" : "";
-  return `${sign}${percent.toFixed(2)}%`;
+  // 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
+  const percent = Number((rate * 100).toFixed(2));
+  return withSign(percent, `${Math.abs(percent).toFixed(2)}%`);
+}
+
+/** 오르면 +, 내리면 − 를 앞에 붙인다. 이미 절댓값으로 적은 글자를 받는다. */
+export function withSign(value: number, text: string): string {
+  if (value > 0) return `+${text}`;
+  if (value < 0) return `\u2212${text}`;
+  return text;
 }
 
 // ── 통화 기호 ──────────────────────────────────────────

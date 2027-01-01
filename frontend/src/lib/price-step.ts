@@ -49,3 +49,16 @@ export function stepPrice(price: number, direction: 1 | -1, steps: PriceStep[]):
   const next = direction === 1 ? Math.floor(ticks + EPSILON) + 1 : Math.ceil(ticks - EPSILON) - 1;
   return next > 0 ? Number((next * band.step).toFixed(8)) : price;
 }
+
+/**
+ * 등락률로 전일 종가를 되짚어 오르내린 금액을 구한다. 등락률은 소수 8자리에서 잘려 오므로 되짚은 값이
+ * 1원쯤 어긋날 수 있다. 전일 종가도 거래소 가격 단위에 맞는 값이니 그 단위로 맞춘다.
+ */
+export function priceChange(price: number, changeRate: number, steps: PriceStep[]): number {
+  if (price <= 0 || changeRate <= -1) return 0;
+
+  const previous = price / (1 + changeRate);
+  const step = steps.find(({ from }) => previous >= from)?.step;
+  const close = step ? Math.round(previous / step) * step : previous;
+  return Number((price - close).toFixed(8));
+}
