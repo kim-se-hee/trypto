@@ -10,7 +10,7 @@
 | 총 자산 요약 | 선택된 거래소의 총 자산(기축통화 환산), 보유 기축통화(사용 가능 / 잠금). 업비트·빗썸은 KRW, 바이낸스는 USDT |
 | 자산 목록 | 거래소 상장 전체 코인 표시. 코인(심볼·코인명), 보유수량(≈ 기축통화 환산), 사용가능, 잠금. 검색·소액 제외 필터 |
 | 출금 폼 | 코인 선택 → 도착 거래소(지갑) 선택 → 수량 입력 → 출금 |
-| 이체 내역 | 입금/출금 이력 (커서 기반 페이지네이션) |
+| 이체 내역 | 입금/출금 이력. 어디로 보냈고 어디서 받았는지 함께 적는다 (커서 기반 페이지네이션) |
 
 # 데이터 소스
 
@@ -132,7 +132,7 @@ STOMP user destination: `/user/queue/events`
    → 잔고 갱신: 해당 coinId 잔고 로컬 갱신
      - available -= amount
    → 이체 내역 prepend: 요청 값 + 응답 값을 조합하여 이체 내역 목록 맨 앞에 추가
-     - 요청에서: coinId, amount
+     - 요청에서: coinId, amount, 상대 지갑(toWalletId)
      - 응답에서: transferId, status
      - 프론트 판단: type=WITHDRAW, coinSymbol은 캐싱 coinMap에서 조회
      - createdAt: 클라이언트 시각 사용 (정렬 기준이 transferId이므로 오차 무관)
@@ -150,7 +150,8 @@ STOMP user destination: `/user/queue/events`
    → type 파라미터로 서버 필터링
 
 3. 표시 정보
-   - type (입금/출금), coinId → coinSymbol (캐싱 coinMap으로 매핑)
+   - type (입금/출금)과 상대 지갑(counterpartWalletId): "바이낸스로 출금", "빗썸에서 입금"처럼 적는다. 거래소 이름은 캐싱한 walletId 매핑에서 찾는다
+   - coinId → coinSymbol (캐싱 coinMap으로 매핑)
    - amount, status, createdAt
 ```
 
