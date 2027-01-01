@@ -1,3 +1,13 @@
+## 도메인 모델
+
+### Transfer (수정)
+- 조회하는 지갑을 기준으로 상대 지갑을 판정한다. 출금이면 도착 지갑, 입금이면 출발 지갑이다
+
+## task 목록
+
+- [ ] Transfer 에 상대 지갑 판정 추가
+- [ ] 송금 내역 조회 결과와 응답에 상대 지갑 추가
+
 ## API 명세
 
 `GET /api/wallets/{walletId}/transfers?cursor=100&size=20&type=ALL`
@@ -28,6 +38,7 @@
       {
         "transferId": 2,
         "type": "WITHDRAW",
+        "counterpartWalletId": 20,
         "coinId": 1,
         "coinSymbol": "BTC",
         "amount": 0.005,
@@ -38,6 +49,7 @@
       {
         "transferId": 1,
         "type": "DEPOSIT",
+        "counterpartWalletId": 30,
         "coinId": 1,
         "coinSymbol": "BTC",
         "amount": 0.005,
@@ -57,6 +69,7 @@
 | 필드 | 설명 |
 |------|------|
 | type | `DEPOSIT`: 입금 (해당 지갑이 도착지), `WITHDRAW`: 출금 (해당 지갑이 출발지) |
+| counterpartWalletId | 상대 지갑 ID. 출금이면 받은 지갑, 입금이면 보낸 지갑. 거래소 이름은 화면이 활성 라운드 조회의 지갑 목록에서 찾는다 |
 | coinSymbol | 코인 심볼 (예: BTC, ETH). marketdata 컨텍스트에서 coinId로 조회한다 |
 | completedAt | 송금이 완료(SUCCESS)된 시각 |
 | nextCursor | 다음 페이지의 커서 값. 마지막 페이지이면 null |

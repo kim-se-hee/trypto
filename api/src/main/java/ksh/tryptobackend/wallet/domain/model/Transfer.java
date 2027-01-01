@@ -40,6 +40,10 @@ public class Transfer {
         return fromWalletId.equals(viewerWalletId) ? TransferType.WITHDRAW : TransferType.DEPOSIT;
     }
 
+    public Long resolveCounterpartWalletId(Long viewerWalletId) {
+        return fromWalletId.equals(viewerWalletId) ? toWalletId : fromWalletId;
+    }
+
     private static void validateDifferentWallet(Long fromWalletId, Long toWalletId) {
         if (fromWalletId.equals(toWalletId)) {
             throw new CustomException(ErrorCode.SAME_WALLET_TRANSFER);

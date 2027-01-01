@@ -11,6 +11,7 @@
     그리고 송금 내역이 2건 조회된다
     그리고 송금 내역에 DEPOSIT과 WITHDRAW가 모두 포함된다
     그리고 송금 내역에 coinSymbol이 모두 포함된다
+    그리고 출금은 받은 지갑이, 입금은 보낸 지갑이 상대 지갑으로 조회된다
     그리고 SUCCESS 송금의 completedAt이 createdAt과 동일하다
 
   시나리오: DEPOSIT 타입 필터 조회
