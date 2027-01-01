@@ -7,17 +7,18 @@ interface CoinSearchInputProps {
 
 export function CoinSearchInput({ value, onChange }: CoinSearchInputProps) {
   return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+    <div className="relative min-w-0 flex-1">
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={2.6} />
       <input
         type="text"
-        placeholder="코인명/심볼 검색 (초성 가능)"
+        aria-label="코인 검색"
+        placeholder="이름, 심볼, 초성"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") onChange("");
         }}
-        className="h-11 w-full rounded-[17px] border border-input bg-muted pl-10 pr-10 text-[15px] text-foreground placeholder:text-subtle-foreground outline-none transition-colors focus:border-ring"
+        className="h-[46px] w-full rounded-[15px] border border-input bg-muted pr-9 pl-[38px] font-medium text-foreground outline-none transition-colors placeholder:text-subtle-foreground focus:border-ring md:h-[42px] md:text-sm"
       />
       {value && (
         <button

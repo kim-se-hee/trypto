@@ -136,14 +136,6 @@ export function withSign(value: number, text: string): string {
   return text;
 }
 
-// ── 통화 기호 ──────────────────────────────────────────
-
-export function getCurrencySymbol(baseCurrency: string): string {
-  if (baseCurrency === "KRW") return "₩";
-  if (baseCurrency === "SOL") return "◎";
-  return "";
-}
-
 // ── 소액 필터 기준값 ──────────────────────────────────────
 
 export const SMALL_AMOUNT_THRESHOLD: Record<string, number> = {
