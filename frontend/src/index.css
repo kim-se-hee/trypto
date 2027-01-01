@@ -2,6 +2,16 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* 다크 모드는 기기 설정이 아니라 <html class="dark"> 로 켠다. 사용자가 헤더에서 직접 바꿀 수 있어야 한다. */
+@custom-variant dark (&:is(.dark *));
+
+@font-face {
+    font-family: 'Tmoney RoundWind';
+    src: url('/fonts/TmoneyRoundWind-ExtraBold.woff2') format('woff2');
+    font-weight: 800;
+    font-display: swap;
+}
+
 @theme inline {
     --radius-sm: calc(var(--radius) - 4px);
     --radius-md: calc(var(--radius) - 2px);
@@ -46,51 +56,180 @@
     --color-warning: var(--warning);
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
+    --color-brand-edge: var(--brand-edge);
+    --color-primary-edge: var(--primary-edge);
+    --color-primary-soft: var(--primary-soft);
+    --color-primary-soft-foreground: var(--primary-soft-foreground);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-edge: var(--destructive-edge);
+    --color-highlight: var(--highlight);
+    --color-highlight-foreground: var(--highlight-foreground);
+    --color-highlight-edge: var(--highlight-edge);
+    --color-highlight-soft: var(--highlight-soft);
+    --color-highlight-border: var(--highlight-border);
+    --color-link: var(--link);
+    --color-subtle-foreground: var(--subtle-foreground);
+    --color-divider: var(--divider);
+    --color-card-edge: var(--card-edge);
+    --color-popover-border: var(--popover-border);
+    --color-outline-border: var(--outline-border);
+    --color-segment: var(--segment);
+    --color-segment-edge: var(--segment-edge);
+    --color-positive-soft: var(--positive-soft);
+    --color-negative-soft: var(--negative-soft);
+    --color-switch-off: var(--switch-off);
+    --color-switch-off-edge: var(--switch-off-edge);
+    --color-overlay: var(--overlay);
+    --color-header: var(--header);
     --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
-    --font-display: 'Noto Sans KR', 'Pretendard Variable', system-ui, sans-serif;
+    --font-display: 'Tmoney RoundWind', 'Pretendard Variable', 'Pretendard', system-ui, sans-serif;
+    /* 숫자도 본문과 같은 글꼴을 쓴다. 자릿수 맞춤은 body 의 tabular-nums 가 맡는다. */
+    --font-mono: var(--font-sans);
     --shadow-card: 0 0 0 1px var(--border);
-    --shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.04), 0 0 0 1px var(--border);
-    --shadow-card-active: 0 4px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--border);
+    --shadow-card-hover: 0 2px 8px rgba(42, 18, 89, 0.08), 0 0 0 1px var(--border);
+    --shadow-card-active: 0 4px 12px rgba(42, 18, 89, 0.12), 0 0 0 1px var(--border);
+    --shadow-dialog: 0 18px 50px rgba(10, 3, 25, 0.34);
 }
 
-:root {
+/* 라이트·다크 색. 이름이 같은 짝이라 화면은 토큰만 쓰면 두 모드가 함께 맞는다.
+   -edge 는 버튼·카드 아래쪽의 두께, -soft 는 옅은 바탕이다.
+   .light 는 아직 다크를 지원하지 않는 화면을 라이트로 고정할 때 쓴다. */
+:root,
+.light {
+    color-scheme: light;
     --radius: 0.625rem;
-    --background: #F8F5EE;
-    --foreground: #1A1A2E;
+    --page: linear-gradient(150deg, #DDF8FB 0%, #EAF1FF 48%, #F2EBFF 100%);
+    --background: #EAF1FF;
+    --foreground: #2A1259;
     --card: #FFFFFF;
-    --card-foreground: #1A1A2E;
+    --card-foreground: #2A1259;
+    --card-edge: #D3C6EC;
     --popover: #FFFFFF;
-    --popover-foreground: #1A1A2E;
-    --primary: #0DA6AC;
-    --primary-foreground: #FFFFFF;
-    --secondary: #F0EEEB;
-    --secondary-foreground: #1A1A2E;
-    --muted: #F0EEEB;
-    --muted-foreground: #7C7C8A;
-    --accent: #F0EEEB;
-    --accent-foreground: #1A1A2E;
-    --destructive: #E85D75;
-    --border: #E8E6E1;
-    --input: #F0EEEB;
-    --ring: #0DA6AC;
-    --chart-1: #6C5CE7;
-    --chart-2: #0ABFBC;
-    --chart-3: #E85D75;
-    --chart-4: #F0A030;
-    --chart-5: #2ECC87;
-    --warning: #F0A030;
-    --sidebar: #F8F5EE;
-    --sidebar-foreground: #1A1A2E;
-    --sidebar-primary: #0DA6AC;
-    --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #F0EEEB;
-    --sidebar-accent-foreground: #1A1A2E;
-    --sidebar-border: #E8E6E1;
-    --sidebar-ring: #0DA6AC;
-    --positive: #2ECC87;
-    --negative: #E85D75;
-    --brand: #7B6EF6;
+    --popover-foreground: #2A1259;
+    --popover-border: transparent;
+    --primary: #2BCBD2;
+    --primary-foreground: #1C0B42;
+    --primary-edge: #129CA3;
+    --primary-soft: #DCF8F8;
+    --primary-soft-foreground: #08767D;
+    --secondary: #F2EDFB;
+    --secondary-foreground: #2A1259;
+    --muted: #F2EDFB;
+    --muted-foreground: #665694;
+    --subtle-foreground: #6F609C;
+    --accent: #EFE8FF;
+    --accent-foreground: #6A3BD0;
+    --link: #6A3BD0;
+    --destructive: #C9283F;
+    --destructive-foreground: #FFFFFF;
+    --destructive-edge: #96182C;
+    --highlight: #FFCB38;
+    --highlight-foreground: #3A2200;
+    --highlight-edge: #DD9E0F;
+    --highlight-soft: #FFF5D6;
+    --highlight-border: #FBDD8A;
+    --border: #E3DAF5;
+    --divider: #EEE8F8;
+    --outline-border: #D5C4FB;
+    --input: #E0D6F2;
+    --ring: #6A3BD0;
+    --segment: #FFFFFF;
+    --segment-edge: #D3C6EC;
+    --chart-1: #7A4BE0;
+    --chart-2: #2BCBD2;
+    --chart-3: #C9283F;
+    --chart-4: #DD9E0F;
+    --chart-5: #0A7A43;
+    --warning: #8A5A00;
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #2A1259;
+    --sidebar-primary: #2BCBD2;
+    --sidebar-primary-foreground: #1C0B42;
+    --sidebar-accent: #EFE8FF;
+    --sidebar-accent-foreground: #6A3BD0;
+    --sidebar-border: #E3DAF5;
+    --sidebar-ring: #6A3BD0;
+    --positive: #0A7A43;
+    --positive-soft: #DDF6E8;
+    --negative: #C9283F;
+    --negative-soft: #FFE8EB;
+    --brand: #7A4BE0;
     --brand-foreground: #FFFFFF;
+    --brand-edge: #5930B4;
+    --switch-off: #B9ACD8;
+    --switch-off-edge: #A192C6;
+    --overlay: rgba(42, 18, 89, 0.46);
+    --header: rgba(255, 255, 255, 0.86);
+    --scrollbar: #D3C6EC;
+    --scrollbar-hover: #A192C6;
+}
+
+.dark {
+    color-scheme: dark;
+    --page: linear-gradient(165deg, #130A30 0%, #1A1145 50%, #0E2142 100%);
+    --background: #150D36;
+    --foreground: #F6F1FF;
+    --card: #231948;
+    --card-foreground: #F6F1FF;
+    --card-edge: #150D33;
+    --popover: #2A1E57;
+    --popover-foreground: #F6F1FF;
+    --popover-border: #4A3A85;
+    --primary: #2FD3DA;
+    --primary-foreground: #12082E;
+    --primary-edge: #1495A0;
+    --primary-soft: #14394F;
+    --primary-soft-foreground: #5BE3E8;
+    --secondary: #18103A;
+    --secondary-foreground: #F6F1FF;
+    --muted: #18103A;
+    --muted-foreground: #C0B3E2;
+    --subtle-foreground: #AFA1D6;
+    --accent: #38286F;
+    --accent-foreground: #C6ADFF;
+    --link: #C6ADFF;
+    --destructive: #C9283F;
+    --destructive-foreground: #FFFFFF;
+    --destructive-edge: #96182C;
+    --highlight: #FFCB38;
+    --highlight-foreground: #3A2200;
+    --highlight-edge: #C98F10;
+    --highlight-soft: #42305F;
+    --highlight-border: #8A6B3C;
+    --border: #3B2E6C;
+    --divider: #33285F;
+    --outline-border: #523E98;
+    --input: #3A2D69;
+    --ring: #C6ADFF;
+    --segment: #38286F;
+    --segment-edge: #523E98;
+    --chart-1: #8056E6;
+    --chart-2: #2FD3DA;
+    --chart-3: #FF8091;
+    --chart-4: #FFCB38;
+    --chart-5: #46DA92;
+    --warning: #FFCB38;
+    --sidebar: #231948;
+    --sidebar-foreground: #F6F1FF;
+    --sidebar-primary: #2FD3DA;
+    --sidebar-primary-foreground: #12082E;
+    --sidebar-accent: #38286F;
+    --sidebar-accent-foreground: #C6ADFF;
+    --sidebar-border: #3B2E6C;
+    --sidebar-ring: #C6ADFF;
+    --positive: #46DA92;
+    --positive-soft: #17413F;
+    --negative: #FF8091;
+    --negative-soft: #4B2144;
+    --brand: #8056E6;
+    --brand-foreground: #FFFFFF;
+    --brand-edge: #5B36B8;
+    --switch-off: #5A4A93;
+    --switch-off-edge: #45377A;
+    --overlay: rgba(8, 4, 24, 0.72);
+    --header: rgba(26, 17, 62, 0.86);
+    --scrollbar: #45377A;
+    --scrollbar-hover: #523E98;
 }
 
 @layer base {
@@ -105,7 +244,9 @@
     @apply bg-background text-foreground antialiased;
     font-weight: 400;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.005em;
+    word-break: keep-all;
     /* 표·차트가 제 상자 안에서 가로로 스크롤한다. 페이지 자체가 옆으로 밀리는 것은 막는다. */
     overflow-x: hidden;
   }
@@ -121,10 +262,29 @@
   }
 }
 
-/* Display heading — 굵은 산세리프 (한글 제목용) */
-.font-display {
+/* 제목과 큰 버튼에 쓰는 둥근 글꼴. 로고와 슬로건에는 쓰지 않는다(글꼴 이용 조건). */
+@utility font-display {
   font-family: var(--font-display);
   font-weight: 800;
+}
+
+/* 화면 전체 바탕. 색이 번지는 배경이라 background-color 가 아니라 이 클래스로 깐다. */
+@utility bg-page {
+  background-image: var(--page);
+}
+
+/* 누르면 살짝 내려앉는 버튼. 아래쪽 두께(-edge)가 있는 것에 함께 쓴다. */
+@utility pressable {
+  transition: filter 0.12s, transform 0.12s;
+  &:hover {
+    filter: brightness(1.05);
+  }
+  &:active {
+    transform: translateY(2px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 
@@ -206,9 +366,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D5D3CE;
+  background: var(--scrollbar);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #B5B3AE;
+  background: var(--scrollbar-hover);
 }

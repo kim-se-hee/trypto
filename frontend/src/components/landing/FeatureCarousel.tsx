@@ -286,7 +286,7 @@ function RankMock() {
   return (
     <div className="mt-4">
       {/* 내 순위 1위 강조 */}
-      <div className="flex items-center gap-2.5 rounded-2xl bg-primary px-3 py-3.5 text-white shadow-[0_12px_26px_-10px_rgba(108,92,231,0.7)]">
+      <div className="flex items-center gap-2.5 rounded-2xl bg-primary px-3 py-3.5 text-primary-foreground shadow-[0_12px_26px_-10px_rgba(108,92,231,0.7)]">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5B301] text-[11px] font-black text-white">
           1
         </span>

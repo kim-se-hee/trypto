@@ -51,7 +51,8 @@ export function LandingPage() {
   const ctaLabel = isAuthenticated ? "이어서 투자하기" : "지금 날려보기";
 
   return (
-    <div id="top" className="min-h-dvh bg-background">
+    // 랜딩은 아직 다크 색이 없어 라이트로 고정한다.
+    <div id="top" className="light min-h-dvh bg-background text-foreground">
       <LandingNav />
 
       <main>
@@ -59,8 +60,8 @@ export function LandingPage() {
         <section className="relative">
           {/* 헤드라인 + 버튼: 팬텀처럼 위 중앙에 크게 */}
           <div className="mx-auto max-w-3xl px-4 pb-24 pt-32 text-center sm:px-6 lg:pt-40">
-            <h1 className="animate-enter-delay-1 font-display break-keep text-[40px] leading-[1.1] tracking-tight sm:text-[68px]">
-              <span className="text-primary">날려도 됩니다</span> 종이니까
+            <h1 className="animate-enter-delay-1 font-extrabold break-keep text-[40px] leading-[1.1] tracking-tight sm:text-[68px]">
+              <span className="text-primary-soft-foreground">날려도 됩니다</span> 종이니까
             </h1>
 
             <p className="animate-enter-delay-2 mx-auto mt-6 max-w-md text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -95,7 +96,7 @@ export function LandingPage() {
         <section id="regret" className="scroll-mt-20">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-24 sm:px-6 lg:grid-cols-2 lg:gap-16">
             <Reveal>
-              <h2 className="font-display text-3xl leading-[1.25] tracking-tight sm:text-4xl">
+              <h2 className="font-extrabold text-3xl leading-[1.25] tracking-tight sm:text-4xl">
                 실수를 데이터로 바꿉니다.
               </h2>
               <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
@@ -131,16 +132,16 @@ export function LandingPage() {
         <section className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
           <Reveal>
             <div className="relative overflow-hidden rounded-[2rem] bg-primary px-6 py-16 text-center sm:px-12 sm:py-20">
-              <h2 className="font-display text-3xl tracking-tight text-white sm:text-4xl">
+              <h2 className="font-extrabold text-3xl tracking-tight text-primary-foreground sm:text-4xl">
                 다음 불장은 연습이 아닙니다.
               </h2>
-              <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
+              <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-primary-foreground/80">
                 그래서 연습장을 하나 만들었습니다.
               </p>
               <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
                 <Link
                   to={ctaTo}
-                  className="flex h-13 items-center justify-center rounded-full bg-white px-8 text-[15px] font-extrabold text-primary shadow-lg transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/90 hover:shadow-xl active:scale-[0.98]"
+                  className="flex h-13 items-center justify-center rounded-full bg-white px-8 text-[15px] font-extrabold text-primary-soft-foreground shadow-lg transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/90 hover:shadow-xl active:scale-[0.98]"
                 >
                   미리 대비하기
                 </Link>
