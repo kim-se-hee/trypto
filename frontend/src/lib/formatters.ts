@@ -124,9 +124,14 @@ export function formatVolume(volume: number, baseCurrency: string): string {
 // ── 변동률 포맷 ──────────────────────────────────────────
 
 export function formatChangeRate(rate: number): string {
+  return formatProfitPercent(rate * 100);
+}
+
+/** 수익률. 등락률과 달리 퍼센트 값 그대로 받는다. 12.34 → +12.34% */
+export function formatProfitPercent(percent: number): string {
   // 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
-  const percent = Number((rate * 100).toFixed(2));
-  return withSign(percent, `${Math.abs(percent).toFixed(2)}%`);
+  const shown = Number(percent.toFixed(2));
+  return withSign(shown, `${Math.abs(shown).toFixed(2)}%`);
 }
 
 /** 오르면 +, 내리면 − 를 앞에 붙인다. 이미 절댓값으로 적은 글자를 받는다. */
