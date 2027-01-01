@@ -56,8 +56,9 @@ void main() {
     container = ProviderContainer(
       overrides: [candleRepositoryProvider.overrideWithValue(repository)],
     );
-    store = container.read(tickerStoreProvider)
-      ..switchExchange([
+    store = container.read(tickerStoreProvider(1))
+      ..hold()
+      ..seed([
         const ExchangeCoin(
           exchangeCoinId: 1,
           coinId: 1,

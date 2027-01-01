@@ -114,7 +114,10 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
   /// 시장가 계산의 기준가. 티커는 Riverpod 그래프를 타지 않으므로 **행동 시점에 읽는다** —
   /// 구독하면 초당 수백 번 시트가 리빌드된다.
   Decimal get _currentPrice {
-    final live = ref.read(tickerStoreProvider).quote(widget.entry.symbol)?.price;
+    final live = ref
+        .read(tickerStoreProvider(widget.target.exchange.id))
+        .quote(widget.entry.symbol)
+        ?.price;
     if (live != null && live > 0) return live.dec;
     return _restPrice;
   }
@@ -384,7 +387,9 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
 
   /// 티커가 있으면 실시간 현재가로, 없으면 조회 응답의 현재가로 그린다.
   Widget _livePrice(Widget Function(double price) builder) {
-    final row = ref.watch(tickerStoreProvider).row(widget.entry.symbol);
+    final row = ref
+        .watch(tickerStoreProvider(widget.target.exchange.id))
+        .row(widget.entry.symbol);
     if (row == null) return builder(_restPrice.toDouble());
     return ValueListenableBuilder<CoinRowState>(
       valueListenable: row,

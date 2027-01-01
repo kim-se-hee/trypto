@@ -109,12 +109,13 @@ class ExchangeIds {
 
   /// 캔들 API 코드로 봉 경계 오프셋(분)을 찾는다. 표에 없는 거래소는 UTC 로 본다(웹
   /// `candleTzOffsetMinutes` 와 같다).
-  static int candleTzOffsetMinutes(String candleCode) {
+  static int candleTzOffsetMinutes(String candleCode) =>
+      byCandleCode(candleCode)?.candleTzOffsetMinutes ?? 0;
+
+  static Exchange? byCandleCode(String candleCode) {
     for (final exchange in all) {
-      if (exchange.candleCode == candleCode) {
-        return exchange.candleTzOffsetMinutes;
-      }
+      if (exchange.candleCode == candleCode) return exchange;
     }
-    return 0;
+    return null;
   }
 }

@@ -34,7 +34,8 @@ void main() {
 
   setUp(() {
     store = TickerStore()
-      ..switchExchange([coin('BTC', 100000), coin('ETH', 5000)]);
+      ..hold()
+      ..seed([coin('BTC', 100000), coin('ETH', 5000)]);
   });
 
   tearDown(() => store.dispose());

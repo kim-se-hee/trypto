@@ -54,6 +54,9 @@ class _MarketPageState extends ConsumerState<MarketPage> {
   bool _visible = false;
   bool _primed = false;
 
+  /// 보이는 동안 잡아 둔 시세. `dispose` 에서는 `ref` 를 쓸 수 없어 들고 있는다.
+  TickerStore? _store;
+
   @override
   void initState() {
     super.initState();
@@ -74,26 +77,30 @@ class _MarketPageState extends ConsumerState<MarketPage> {
   @override
   void dispose() {
     _lifecycle.dispose();
-    _cancelTickers?.call();
+    _leave();
     _search.dispose();
     super.dispose();
   }
 
-  void _sync(int exchangeId, bool visible) {
-    if (_exchangeId == exchangeId && _visible == visible) return;
-    final store = ref.read(tickerStoreProvider);
-
+  void _leave() {
     _cancelTickers?.call();
     _cancelTickers = null;
+    _store?.release();
+    _store = null;
+  }
+
+  void _sync(int exchangeId, bool visible) {
+    if (_exchangeId == exchangeId && _visible == visible) return;
+    _leave();
 
     if (!visible) {
-      store.setActive(false);
       _exchangeId = exchangeId;
       _visible = false;
       return;
     }
 
-    store.setActive(true);
+    final store = ref.read(tickerStoreProvider(exchangeId))..hold();
+    _store = store;
     _cancelTickers = ref
         .read(stompServiceProvider)
         .subscribe(
@@ -283,8 +290,7 @@ class _CoinList extends ConsumerStatefulWidget {
 
 class _CoinListState extends ConsumerState<_CoinList> {
   final ScrollController _scroll = ScrollController();
-  late TickerStore _store;
-  late List<CoinEntry> _rows;
+  late List<CoinEntry> _rows = _apply();
   Timer? _resort;
 
   /// 따닥 연타 방지. `isCurrent` 는 같은 프레임 안의 두 번째 탭에서는 아직 바뀌지 않아
@@ -294,17 +300,14 @@ class _CoinListState extends ConsumerState<_CoinList> {
   @override
   void initState() {
     super.initState();
-    _store = ref.read(tickerStoreProvider);
-    _seed();
     _resort = Timer.periodic(_kResortInterval, (_) => _reorder());
   }
 
   @override
   void didUpdateWidget(_CoinList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.coins, oldWidget.coins)) {
-      _seed();
-    } else if (!identical(widget.view, oldWidget.view)) {
+    if (!identical(widget.coins, oldWidget.coins) ||
+        !identical(widget.view, oldWidget.view)) {
       _rows = _apply();
     }
   }
@@ -316,11 +319,7 @@ class _CoinListState extends ConsumerState<_CoinList> {
     super.dispose();
   }
 
-  /// REST 스냅샷이 기준이다. 티커 맵을 비우고 이 목록으로 다시 채운다.
-  void _seed() {
-    _store.switchExchange([for (final entry in widget.coins) entry.coin]);
-    _rows = _apply();
-  }
+  TickerStore get _store => ref.read(tickerStoreProvider(widget.exchange.id));
 
   List<CoinEntry> _apply() =>
       applyMarketView(widget.coins, widget.view, quote: _store.quote);

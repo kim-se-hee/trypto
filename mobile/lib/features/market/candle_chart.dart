@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/constants/exchanges.dart';
 import '../../core/format/formatters.dart';
 import '../../core/realtime/ticker_store.dart';
 import '../../core/theme/theme.dart';
@@ -27,7 +28,8 @@ final DateFormat _date = DateFormat('yyyy-MM-dd', 'en_US');
 /// 갱신이 멈추지 않는다. 폴더는 자기 심볼·자기 간격으로만 접으므로 서로 오염되지 않는다.
 final liveCandleFolderProvider = Provider.autoDispose
     .family<LiveCandleFolder, CandleRequest>((ref, request) {
-      final store = ref.watch(tickerStoreProvider);
+      final exchange = ExchangeIds.byCandleCode(request.exchangeCode)!;
+      final store = ref.watch(tickerStoreProvider(exchange.id));
       final folder = LiveCandleFolder(request);
       store.addRawObserver(folder);
       ref.onDispose(() {
