@@ -1,7 +1,7 @@
 import { memo, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ChangeRateBadge } from "@/components/market/ChangeRateBadge";
 import { CoinIcon } from "@/components/ui/CoinIcon";
-import { SortIcon } from "@/components/ui/SortIcon";
+import { SortHeader } from "@/components/ui/SortHeader";
 import { usePriceFlash } from "@/hooks/usePriceFlash";
 import type { SortDir } from "@/hooks/useSort";
 import { useVirtualList, virtualRowStyle } from "@/hooks/useVirtualList";
@@ -133,26 +133,15 @@ export function CoinTable({
     <>
       <div className={cn(compact ? COMPACT_GRID : GRID, "h-[30px] shrink-0")} style={{ marginRight: scrollbarWidth }}>
         {COLUMNS.map(({ key, label }) => (
-          <button
+          <SortHeader
             key={key}
-            type="button"
-            onClick={() => onSort(key)}
-            className={cn(
-              "flex items-center text-xs font-semibold whitespace-nowrap text-subtle-foreground hover:text-foreground",
-              key !== "name" && "justify-end",
-              key === sortKey && "text-foreground",
-            )}
-          >
-            <span className="relative">
-              {label}
-              {/* 화살표는 글자 밖에 띄워 제목과 아래 숫자의 끝을 맞춘다 */}
-              {key === sortKey && (
-                <span className="absolute top-1/2 left-full -translate-y-1/2 [&>svg]:size-2.5">
-                  <SortIcon column={key} activeColumn={sortKey} direction={sortDir} />
-                </span>
-              )}
-            </span>
-          </button>
+            column={key}
+            label={label}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={onSort}
+            className={cn("text-xs", key !== "name" && "justify-end")}
+          />
         ))}
       </div>
 
