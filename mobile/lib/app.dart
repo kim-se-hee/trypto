@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/router.dart';
 import 'core/theme/theme.dart';
+import 'core/theme/theme_mode_controller.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/market/market_controller.dart';
 import 'features/mypage/user_repository.dart';
 import 'features/portfolio/portfolio_repository.dart';
 import 'features/regret/regret_repository.dart';
 import 'features/wallet/wallet_assets.dart';
+
+final _lightTheme = buildTryptoTheme();
+final _darkTheme = buildTryptoTheme(Brightness.dark);
 
 class TryptoApp extends ConsumerWidget {
   const TryptoApp({super.key});
@@ -34,9 +39,15 @@ class TryptoApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'trypto',
       debugShowCheckedModeBanner: false,
-      // 다크 테마 토큰이 존재하지 않는다. 라이트 고정.
-      themeMode: ThemeMode.light,
-      theme: buildTryptoTheme(),
+      themeMode: ref.watch(themeModeProvider),
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      themeAnimationDuration: Duration.zero,
+      // 앱바가 없는 화면(로그인·시작)에서도 상태 표시줄 글자가 읽혀야 한다.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: systemBarsOf(Theme.of(context).brightness),
+        child: child!,
+      ),
       routerConfig: ref.watch(routerProvider),
     );
   }

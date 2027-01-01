@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLoginPrompt } from "@/contexts/LoginPromptContext";
@@ -250,8 +251,7 @@ export function RankingPage() {
   const isEmpty = entries.length === 0;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
         <div className="mx-auto max-w-6xl px-4">
@@ -263,22 +263,12 @@ export function RankingPage() {
               </p>
             </div>
 
-            <div className="flex gap-1.5 self-start rounded-lg border border-border bg-card p-1">
-              {PERIOD_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setSearchParams({ period: tab.key })}
-                  className={cn(
-                    "rounded-lg px-4 py-1.5 text-sm font-semibold transition-all",
-                    period === tab.key
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="기간"
+              items={PERIOD_TABS.map((tab) => ({ value: tab.key, label: tab.label }))}
+              value={period}
+              onChange={(next) => setSearchParams({ period: next })}
+            />
           </div>
         </div>
       </section>
@@ -431,7 +421,7 @@ export function RankingPage() {
                         )}
 
                         {portfolioError && (
-                          <p className="text-xs text-destructive">{portfolioError}</p>
+                          <p className="text-xs text-negative">{portfolioError}</p>
                         )}
 
                         {portfolio && (
@@ -473,19 +463,19 @@ export function RankingPage() {
                 <button
                   onClick={handleLoadMore}
                   disabled={isLoadingMore}
-                  className="mt-2 w-full rounded-2xl border border-border/60 bg-white px-4 py-3 text-sm font-semibold text-muted-foreground transition hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-2 w-full rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm font-semibold text-muted-foreground transition hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isLoadingMore ? "불러오는 중..." : "랭킹 더보기"}
                 </button>
               )}
 
               {loadMoreError && (
-                <p className="text-xs font-medium text-destructive">{loadMoreError}</p>
+                <p className="text-xs font-medium text-negative">{loadMoreError}</p>
               )}
             </section>
           </div>
         )}
       </main>
-    </div>
+    </AppShell>
   );
 }

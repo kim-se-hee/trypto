@@ -1,204 +1,67 @@
-import { useState, type ReactNode } from "react";
-import { Menu, X, LogOut, Lock } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { cn } from "@/lib/utils";
+import { Lock } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLoginPrompt } from "@/contexts/LoginPromptContext";
-import { useRound } from "@/contexts/RoundContext";
-
-interface NavItem {
-  path: string;
-  label: string;
-  /** 내 데이터를 담는 탭. 로그인 전에는 잠긴 상태로 낸다. */
-  requiresAuth?: boolean;
-}
-
-const navItems: NavItem[] = [
-  { path: "/market", label: "마켓" },
-  { path: "/portfolio", label: "포트폴리오", requiresAuth: true },
-  { path: "/wallet", label: "입출금", requiresAuth: true },
-  { path: "/ranking", label: "랭킹" },
-  { path: "/regret", label: "투자 복기", requiresAuth: true },
-];
+import { cn } from "@/lib/utils";
+import { Logo } from "./Logo";
+import { NavLinkItem } from "./NavLinkItem";
+import { ThemeToggle } from "./ThemeToggle";
+import { UserAvatar } from "./UserAvatar";
+import { NAV_ITEMS } from "./nav-items";
 
 export function Header() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { pathname } = useLocation();
+  const { user, isAuthenticated } = useAuth();
   const { promptLogin } = useLoginPrompt();
-  const { hasActiveRound, isRoundLoading } = useRound();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const showRoundStart = isAuthenticated && !isRoundLoading && !hasActiveRound;
-
-  // 로그아웃 후에는 랜딩으로 보낸다. 순서가 중요하다 — 먼저 공개 라우트(/)로 옮긴 뒤 세션을 비운다.
-  // 반대로 하면 user 가 비는 순간 보호 라우트가 /login 으로 리다이렉트해 이 이동을 덮어쓴다.
-  const handleLogout = async () => {
-    navigate("/", { replace: true });
-    await logout();
-  };
-
-  // 잠긴 탭은 링크가 아니라 버튼으로 낸다. 링크로 보내면 보호 라우트가 /login 으로 튕겨
-  // 보던 시세가 사라지지만, 버튼이면 화면은 그대로 두고 모달만 띄울 수 있다.
-  const renderNavItem = (item: NavItem, className: string, onNavigate?: () => void): ReactNode => {
-    const isActive = location.pathname === item.path;
-    const locked = item.requiresAuth === true && !isAuthenticated;
-
-    if (locked) {
-      return (
-        <button
-          key={item.path}
-          type="button"
-          onClick={() => {
-            onNavigate?.();
-            promptLogin();
-          }}
-          className={cn(className, "flex w-full items-center gap-1.5 sm:w-auto")}
-        >
-          {item.label}
-          <Lock className="h-3 w-3 opacity-50" />
-        </button>
-      );
-    }
-
-    return (
-      <Link
-        key={item.path}
-        to={item.path}
-        onClick={onNavigate}
-        className={cn(
-          className,
-          isActive && "bg-foreground/[0.06] font-semibold text-foreground",
-        )}
-      >
-        {item.label}
-      </Link>
-    );
-  };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-        <Link to="/market" className="flex items-center gap-2">
-          <img src="/favicon.png" alt="trypto" className="h-6 w-6 rounded-md" />
-          <span className="text-lg font-extrabold tracking-tight">trypto</span>
+    <header className="sticky top-0 z-40 border-b border-border bg-header backdrop-blur-md">
+      <div className="flex h-15 items-center gap-[22px] px-4 md:h-16 md:px-[22px]">
+        <Link to="/market" aria-label="trypto 홈" className="pressable">
+          <Logo />
         </Link>
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 text-sm sm:flex">
-          {navItems.map((item) =>
-            renderNavItem(
-              item,
-              "rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground",
-            ),
-          )}
+        {/* 좁은 화면에서는 같은 메뉴를 아래(BottomNav)에 둔다 */}
+        <nav aria-label="주요 메뉴" className="hidden min-w-0 flex-1 gap-0.5 md:flex">
+          {NAV_ITEMS.map((item) => (
+            <NavLinkItem
+              key={item.path}
+              item={item}
+              className="flex h-11 items-center gap-[5px] rounded-[14px] px-[15px] text-[15px] font-semibold whitespace-nowrap aria-[current=page]:font-bold"
+            >
+              {({ locked }) => (
+                <>
+                  {item.label}
+                  {locked && <Lock className="size-3 opacity-75" strokeWidth={2.6} aria-hidden="true" />}
+                </>
+              )}
+            </NavLinkItem>
+          ))}
         </nav>
 
-        {/* Desktop user info */}
-        <div className="hidden items-center gap-2 sm:flex">
-          {showRoundStart && (
-            <Link
-              to="/round/new"
-              className="rounded-lg bg-primary px-3 py-1.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              라운드 시작
-            </Link>
-          )}
+        <div className="ml-auto flex items-center gap-2 md:gap-3.5">
+          <ThemeToggle />
           {isAuthenticated ? (
-            <>
-              {user && (
-                <Link
-                  to="/mypage"
-                  className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {user.nickname}
-                </Link>
+            <Link
+              to="/mypage"
+              aria-label="마이페이지"
+              aria-current={pathname === "/mypage" ? "page" : undefined}
+              className={cn(
+                "pressable flex h-11 items-center gap-2 rounded-2xl text-sm font-bold md:pr-3.5 md:pl-1.5",
+                pathname === "/mypage" && "md:bg-accent",
               )}
-              <button
-                onClick={() => void handleLogout()}
-                className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>로그아웃</span>
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={promptLogin}
-              className="rounded-lg bg-primary px-3 py-1.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
+              <UserAvatar />
+              {user && <span className="hidden max-w-40 truncate md:inline">{user.nickname}</span>}
+            </Link>
+          ) : (
+            <Button size="sm" onClick={promptLogin}>
               로그인
-            </button>
+            </Button>
           )}
         </div>
-
-        {/* Mobile hamburger */}
-        <button
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-foreground/[0.04] sm:hidden"
-          onClick={() => setMobileOpen((v) => !v)}
-          aria-label={mobileOpen ? "메뉴 닫기" : "메뉴 열기"}
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
       </div>
-
-      {/* Mobile nav dropdown */}
-      {mobileOpen && (
-        <nav className="border-t border-border/40 bg-background px-4 pb-3 pt-2 sm:hidden">
-          {navItems.map((item) =>
-            renderNavItem(
-              item,
-              "block rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground",
-              () => setMobileOpen(false),
-            ),
-          )}
-
-          {showRoundStart && (
-            <Link
-              to="/round/new"
-              onClick={() => setMobileOpen(false)}
-              className="mt-1 block rounded-lg bg-primary px-3 py-2.5 text-center text-sm font-semibold text-primary-foreground"
-            >
-              라운드 시작
-            </Link>
-          )}
-
-          <div className="mt-2 border-t border-border/40 pt-3">
-            {isAuthenticated ? (
-              <div className="flex items-center justify-between px-3">
-                {user && (
-                  <Link
-                    to="/mypage"
-                    onClick={() => setMobileOpen(false)}
-                    className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {user.nickname}
-                  </Link>
-                )}
-                <button
-                  onClick={() => {
-                    setMobileOpen(false);
-                    void handleLogout();
-                  }}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>로그아웃</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => {
-                  setMobileOpen(false);
-                  promptLogin();
-                }}
-                className="block w-full rounded-lg bg-primary px-3 py-2.5 text-center text-sm font-semibold text-primary-foreground"
-              >
-                로그인
-              </button>
-            )}
-          </div>
-        </nav>
-      )}
     </header>
   );
 }

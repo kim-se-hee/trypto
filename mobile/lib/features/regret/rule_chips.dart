@@ -119,7 +119,9 @@ class RuleChips extends StatelessWidget {
                   color: theme.colorScheme.onSurface,
                 ),
                 side: BorderSide(
-                  color: btcEnabled ? btcHoldColor : TryptoPalette.border,
+                  color: btcEnabled
+                      ? btcHoldColor
+                      : context.tryptoColors.border,
                 ),
                 selectedColor: btcHoldColor.withValues(alpha: 0.12),
               ),
@@ -157,7 +159,7 @@ class _RuleChip extends StatelessWidget {
       child: FilterChip(
         selected: selected,
         onSelected: onTap == null ? null : (_) => onTap!(),
-        side: BorderSide(color: selected ? color : TryptoPalette.border),
+        side: BorderSide(color: selected ? color : context.tryptoColors.border),
         selectedColor: color.withValues(alpha: 0.12),
         label: Row(
           mainAxisSize: MainAxisSize.min,
@@ -178,7 +180,7 @@ class _RuleChip extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(
-                color: colors.negative.withValues(alpha: 0.12),
+                color: colors.negativeSoft,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: NumericText(

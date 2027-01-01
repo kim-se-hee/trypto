@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/format/formatters.dart';
 import '../../core/theme/theme.dart';
+import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/numeric_text.dart';
 import 'portfolio_summary.dart';
 
@@ -195,7 +196,7 @@ class _DonutChartState extends State<DonutChart> {
               painter: DonutPainter(
                 segments: widget.segments,
                 selected: _selected,
-                track: TryptoPalette.secondary,
+                track: context.tryptoColors.muted,
               ),
               child: Center(
                 child: Column(
@@ -272,9 +273,7 @@ class _LegendRow extends StatelessWidget {
           vertical: TryptoSpacing.xs,
         ),
         decoration: BoxDecoration(
-          color: selected
-              ? theme.colorScheme.primary.withValues(alpha: 0.06)
-              : null,
+          color: selected ? context.tryptoColors.accent : null,
           borderRadius: BorderRadius.circular(TryptoRadius.md),
         ),
         child: Row(

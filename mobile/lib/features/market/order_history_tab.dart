@@ -294,8 +294,8 @@ class _OrderTile extends StatelessWidget {
         horizontal: TryptoSpacing.screen,
         vertical: TryptoSpacing.md,
       ),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: TryptoPalette.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.tryptoColors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,7 +363,7 @@ class _OrderTile extends StatelessWidget {
               ),
               if (onCancel != null)
                 TextButton(
-                  style: TryptoButtons.link,
+                  style: TryptoButtons.link(context),
                   onPressed: onCancel,
                   child: Text(
                     '취소',

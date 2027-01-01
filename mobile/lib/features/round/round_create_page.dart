@@ -5,8 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/exchanges.dart';
 import '../../core/format/formatters.dart';
 import '../../core/theme/theme.dart';
+import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/numeric_text.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../auth/auth_controller.dart';
 import 'round_controller.dart';
@@ -108,6 +110,7 @@ class _RoundCreatePageState extends ConsumerState<RoundCreatePage> {
               ),
         title: const Text('투자 라운드 시작'),
         actions: [
+          const ThemeToggle(),
           IconButton(
             icon: const Icon(LucideIcons.logOut),
             tooltip: '로그아웃',
@@ -230,13 +233,13 @@ class _RoundCreatePageState extends ConsumerState<RoundCreatePage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                  color: context.tryptoColors.accent,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${_enabled.length}개 활성',
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
+                    color: context.tryptoColors.link,
                   ),
                 ),
               ),
@@ -289,7 +292,7 @@ class _StepBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: i <= step
                       ? theme.colorScheme.primary
-                      : TryptoPalette.secondary,
+                      : context.tryptoColors.muted,
                   borderRadius: BorderRadius.circular(TryptoRadius.xs),
                 ),
               ),
@@ -350,10 +353,12 @@ class _AmountCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(TryptoSpacing.lg),
         decoration: BoxDecoration(
-          color: TryptoPalette.card,
+          color: context.tryptoColors.card,
           borderRadius: BorderRadius.circular(TryptoRadius.xl),
           border: Border.all(
-            color: selected ? theme.colorScheme.primary : TryptoPalette.border,
+            color: selected
+                ? theme.colorScheme.primary
+                : context.tryptoColors.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -461,8 +466,11 @@ class _PresetButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active
-              ? theme.colorScheme.primary
-              : TryptoPalette.secondary,
+              ? context.tryptoColors.accent
+              : context.tryptoColors.primarySoft,
+          border: active
+              ? Border.all(color: context.tryptoColors.link, width: 2)
+              : null,
           borderRadius: BorderRadius.circular(TryptoRadius.md),
         ),
         child: Text(
@@ -473,8 +481,8 @@ class _PresetButton extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.labelMedium?.copyWith(
             color: active
-                ? theme.colorScheme.onPrimary
-                : theme.colorScheme.onSurface,
+                ? context.tryptoColors.link
+                : context.tryptoColors.onPrimarySoft,
           ),
         ),
       ),
@@ -504,9 +512,9 @@ class _Keypad extends StatelessWidget {
         horizontal: TryptoSpacing.sm,
         vertical: TryptoSpacing.sm,
       ),
-      decoration: const BoxDecoration(
-        color: TryptoPalette.secondary,
-        border: Border(top: BorderSide(color: TryptoPalette.border)),
+      decoration: BoxDecoration(
+        color: context.tryptoColors.muted,
+        border: Border(top: BorderSide(color: context.tryptoColors.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -572,8 +580,8 @@ class _RuleCard extends StatelessWidget {
           padding: const EdgeInsets.all(TryptoSpacing.lg),
           decoration: BoxDecoration(
             color: enabled
-                ? TryptoPalette.card
-                : TryptoPalette.secondary.withValues(alpha: 0.3),
+                ? context.tryptoColors.card
+                : context.tryptoColors.muted.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(TryptoRadius.xl),
             border: Border.all(
               color: enabled
@@ -729,9 +737,9 @@ class _Cta extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(TryptoSpacing.screen),
-      decoration: const BoxDecoration(
-        color: TryptoPalette.background,
-        border: Border(top: BorderSide(color: TryptoPalette.border)),
+      decoration: BoxDecoration(
+        color: context.tryptoColors.background,
+        border: Border(top: BorderSide(color: context.tryptoColors.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

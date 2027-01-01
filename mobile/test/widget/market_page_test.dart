@@ -123,6 +123,12 @@ void main() {
   /// 부팅(인증 복구 → 라운드 조회 → /market)까지만 돌린다. 목록 응답을 늦추거나 실패시키는
   /// 테스트는 `pumpAndSettle` 을 쓸 수 없어 이 지점에서 멈춰야 한다.
   Future<void> boot(WidgetTester tester) async {
+    // 기본 크기(800×600)는 폰보다 낮아 목록이 두 줄만 보인다. 실제 폰 비율로 잰다.
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
     await store.save('session-id');
     await tester.pumpWidget(
       ProviderScope(

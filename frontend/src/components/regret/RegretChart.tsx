@@ -278,7 +278,7 @@ export function RegretChart({
                 key={i}
                 cx={pt.x} cy={pt.y} r={3}
                 fill="var(--negative)"
-                stroke="white" strokeWidth={1.5}
+                stroke="var(--card)" strokeWidth={1.5}
               />
             ))}
 
@@ -293,20 +293,20 @@ export function RegretChart({
                 <circle
                   cx={chartData.hoverPoints[hoveredIndex].x}
                   cy={chartData.hoverPoints[hoveredIndex].actualY}
-                  r={4} fill="var(--primary)" stroke="white" strokeWidth={2}
+                  r={4} fill="var(--primary)" stroke="var(--card)" strokeWidth={2}
                 />
                 {hasEnabledRules && (
                   <circle
                     cx={chartData.hoverPoints[hoveredIndex].x}
                     cy={chartData.hoverPoints[hoveredIndex].simY}
-                    r={4} fill="var(--negative)" stroke="white" strokeWidth={2}
+                    r={4} fill="var(--negative)" stroke="var(--card)" strokeWidth={2}
                   />
                 )}
                 {chartData.hoverPoints[hoveredIndex].btcY !== null && (
                   <circle
                     cx={chartData.hoverPoints[hoveredIndex].x}
                     cy={chartData.hoverPoints[hoveredIndex].btcY!}
-                    r={4} fill="#f7931a" stroke="white" strokeWidth={2}
+                    r={4} fill="#f7931a" stroke="var(--card)" strokeWidth={2}
                   />
                 )}
               </g>
@@ -319,7 +319,7 @@ export function RegretChart({
             const nearRight = pct > 75;
             return (
               <div
-                className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-lg bg-foreground/90 px-3 py-2 text-xs text-white shadow-lg backdrop-blur-sm"
+                className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-xl border border-popover-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-dialog"
                 style={{
                   left: `${pct}%`,
                   transform: nearRight ? "translateX(-100%)" : "translateX(0%)",
@@ -343,7 +343,7 @@ export function RegretChart({
                   </p>
                 )}
                 {chartData.hoverPoints[hoveredIndex].violated && (
-                  <p className="mt-1 border-t border-white/20 pt-1 font-semibold text-red-300">
+                  <p className="mt-1 border-t border-divider pt-1 font-semibold text-negative">
                     규칙 위반
                   </p>
                 )}

@@ -255,7 +255,7 @@ class TransferStatusBadge extends StatelessWidget {
     return TryptoBadge(
       label: '완료',
       foreground: colors.positive,
-      background: colors.positive.withValues(alpha: 0.15),
+      background: colors.positiveSoft,
     );
   }
 }

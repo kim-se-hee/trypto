@@ -5,6 +5,7 @@ import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
 import 'app.dart';
 import 'core/auth/session_store.dart';
 import 'core/env.dart';
+import 'core/theme/theme_mode_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +17,15 @@ Future<void> main() async {
   // (요청마다 플랫폼 채널을 왕복하면 프레임에 얹힌다) 첫 요청 전에 동기 캐시가 채워져 있어야
   // 한다. 읽기 실패는 '세션 없음' 으로 강등된다.
   final sessionStore = SessionStore();
-  await sessionStore.load();
+  final themeModeStore = ThemeModeStore();
+  await Future.wait([sessionStore.load(), themeModeStore.load()]);
 
   runApp(
     ProviderScope(
-      overrides: [sessionStoreProvider.overrideWithValue(sessionStore)],
+      overrides: [
+        sessionStoreProvider.overrideWithValue(sessionStore),
+        themeModeStoreProvider.overrideWithValue(themeModeStore),
+      ],
       child: const TryptoApp(),
     ),
   );

@@ -14,6 +14,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../core/widgets/profit_badge.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../round/round_controller.dart';
 import 'candle_chart.dart';
@@ -101,6 +102,7 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
               Routes.coinChart(widget.symbol, exchange.key, _interval.wire),
             ),
           ),
+          const ThemeToggle(),
         ],
       ),
       body: AsyncView<List<CoinEntry>>(
@@ -230,23 +232,16 @@ class _OrderCta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.tryptoColors;
     final resolved = target;
 
     Widget button(Side side) {
       final buy = side == Side.buy;
-      final color = buy ? colors.positive : colors.negative;
 
       return Expanded(
         child: SizedBox(
           height: 48,
           child: FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: color,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: color.withValues(alpha: 0.4),
-              disabledForegroundColor: Colors.white,
-            ),
+            style: buy ? null : TryptoButtons.destructive(context),
             onPressed: resolved == null
                 ? null
                 : () => showOrderSheet(
@@ -266,9 +261,9 @@ class _OrderCta extends StatelessWidget {
       top: false,
       child: Container(
         padding: const EdgeInsets.all(TryptoSpacing.screen),
-        decoration: const BoxDecoration(
-          color: TryptoPalette.card,
-          border: Border(top: BorderSide(color: TryptoPalette.border)),
+        decoration: BoxDecoration(
+          color: context.tryptoColors.card,
+          border: Border(top: BorderSide(color: context.tryptoColors.border)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -286,7 +281,7 @@ class _OrderCta extends StatelessWidget {
                   ),
                   if (failure == OrderTargetFailure.noRound)
                     TextButton(
-                      style: TryptoButtons.link,
+                      style: TryptoButtons.link(context),
                       onPressed: () => context.go(Routes.roundNew),
                       child: const Text('라운드 시작하기'),
                     ),
@@ -440,7 +435,7 @@ class IntervalChips extends StatelessWidget {
                 fontWeight:
                     entry.key == interval ? FontWeight.w700 : FontWeight.w600,
                 color: entry.key == interval
-                    ? Theme.of(context).colorScheme.primary
+                    ? context.tryptoColors.link
                     : Theme.of(context).colorScheme.onSurface,
               ),
               onSelected: (_) => onChanged(entry.key),

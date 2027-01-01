@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
 import { ExchangeTabs } from "@/components/market/ExchangeTabs";
 import { WalletSummary } from "@/components/wallet/WalletSummary";
 import { WalletAssetTable } from "@/components/wallet/WalletAssetTable";
@@ -183,8 +183,7 @@ export function WalletPage() {
   }, [selectedCoin]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       {/* Page header */}
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -303,6 +302,6 @@ export function WalletPage() {
           destinations={transferDestinations}
         />
       )}
-    </div>
+    </AppShell>
   );
 }

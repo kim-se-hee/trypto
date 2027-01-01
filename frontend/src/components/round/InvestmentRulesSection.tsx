@@ -24,7 +24,7 @@ export function InvestmentRulesSection({
           </p>
         </div>
         {enabledCount > 0 && (
-          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+          <span className="rounded-full bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground">
             {enabledCount}개 활성
           </span>
         )}

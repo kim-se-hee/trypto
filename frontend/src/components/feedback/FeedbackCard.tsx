@@ -64,7 +64,7 @@ export function FeedbackCard() {
           </Button>
         </div>
 
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-xs text-negative">{error}</p>}
         {sent && (
           <p className="text-xs text-muted-foreground">
             피드백이 접수되었습니다. 소중한 의견 감사합니다.

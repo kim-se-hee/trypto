@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/login_page.dart';
@@ -17,6 +16,7 @@ import '../../features/round/round_create_page.dart';
 import '../../features/wallet/wallet_page.dart';
 import '../../models/enums.dart';
 import '../../splash_page.dart';
+import '../widgets/bottom_menu.dart';
 import 'guard.dart';
 import 'refresh.dart';
 
@@ -152,32 +152,13 @@ class _TabShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: BottomMenu(
         selectedIndex: shell.currentIndex,
-        onDestinationSelected: (index) => shell.goBranch(
+        onSelected: (index) => shell.goBranch(
           index,
           // 이미 선택된 탭을 다시 누르면 그 탭의 첫 화면으로 돌아간다.
           initialLocation: index == shell.currentIndex,
         ),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(LucideIcons.chartCandlestick),
-            label: '마켓',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.chartPie),
-            label: '포트폴리오',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.arrowLeftRight),
-            label: '입출금',
-          ),
-          NavigationDestination(icon: Icon(LucideIcons.trophy), label: '랭킹'),
-          NavigationDestination(
-            icon: Icon(LucideIcons.notebookPen),
-            label: '복기',
-          ),
-        ],
       ),
     );
   }

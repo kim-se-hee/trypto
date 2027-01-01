@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_config.dart';
 import '../../core/theme/theme.dart';
+import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../models/enums.dart';
 
@@ -18,7 +19,7 @@ class ExchangingOverlay extends StatelessWidget {
 
     return AbsorbPointer(
       child: ColoredBox(
-        color: TryptoPalette.background.withValues(alpha: 0.94),
+        color: context.tryptoColors.background.withValues(alpha: 0.94),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -33,9 +33,9 @@ class CandleChartTheme {
     return CandleChartTheme(
       positive: colors.positive,
       negative: colors.negative,
-      grid: TryptoPalette.border,
-      label: TryptoPalette.mutedForeground,
-      crosshair: TryptoPalette.foreground,
+      grid: context.tryptoColors.border,
+      label: context.tryptoColors.mutedForeground,
+      crosshair: context.tryptoColors.foreground,
       baseCurrency: baseCurrency,
     );
   }

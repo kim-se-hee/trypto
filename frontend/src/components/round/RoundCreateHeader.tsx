@@ -1,38 +1,34 @@
-import { LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { Logo } from "@/components/layout/Logo";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { UserAvatar } from "@/components/layout/UserAvatar";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLogout } from "@/hooks/useLogout";
 
 export function RoundCreateHeader() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  // 로그아웃 후에는 랜딩으로 보낸다. 먼저 공개 라우트(/)로 옮긴 뒤 세션을 비운다 — 순서를 바꾸면
-  // user 가 비는 순간 보호 라우트가 /login 으로 리다이렉트해 이 이동을 덮어쓴다.
-  const handleLogout = async () => {
-    navigate("/", { replace: true });
-    await logout();
-  };
+  const { user } = useAuth();
+  const logout = useLogout();
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 shadow-sm backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-2xl items-center justify-between px-4">
-        <Link to="/" className="flex items-center gap-2">
-          <img src="/favicon.png" alt="trypto" className="h-6 w-6 rounded-md" />
-          <span className="text-lg font-bold tracking-tight">trypto</span>
+    <header className="sticky top-0 z-40 border-b border-border bg-header backdrop-blur-md">
+      <div className="flex h-15 items-center gap-3 px-4 md:h-16 md:gap-3.5 md:px-[22px]">
+        <Link to="/" aria-label="trypto 홈" className="pressable mr-auto">
+          <Logo />
         </Link>
-
-        <div className="flex items-center gap-3">
-          {user && (
-            <span className="text-sm font-medium text-muted-foreground">{user.nickname}</span>
-          )}
-          <button
-            onClick={() => void handleLogout()}
-            className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">로그아웃</span>
-          </button>
-        </div>
+        <ThemeToggle />
+        {user && (
+          <span className="hidden items-center gap-2 text-sm font-bold md:flex">
+            <UserAvatar />
+            <span className="max-w-40 truncate">{user.nickname}</span>
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="pressable h-11 px-1.5 text-sm font-semibold whitespace-nowrap text-muted-foreground"
+        >
+          로그아웃
+        </button>
       </div>
     </header>
   );

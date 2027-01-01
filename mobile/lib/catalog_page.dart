@@ -57,14 +57,14 @@ class _CatalogPageState extends State<CatalogPage> {
             spacing: TryptoSpacing.sm,
             runSpacing: TryptoSpacing.sm,
             children: [
-              _swatch('primary', TryptoPalette.primary),
+              _swatch('primary', context.tryptoColors.primary),
               _swatch('positive', colors.positive),
               _swatch('negative', colors.negative),
               _swatch('warning', colors.warning),
-              _swatch('chart2', colors.chart2),
-              _swatch('muted-fg', TryptoPalette.mutedForeground),
-              _swatch('secondary', TryptoPalette.secondary),
-              _swatch('border', TryptoPalette.border),
+              _swatch('brand', colors.brand),
+              _swatch('muted-fg', context.tryptoColors.mutedForeground),
+              _swatch('secondary', context.tryptoColors.muted),
+              _swatch('border', context.tryptoColors.border),
             ],
           ),
 
@@ -79,6 +79,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
           _section('세그먼트'),
           ExchangeSegment<int>(
+            tone: SegmentTone.brand,
             items: const [
               SegmentItem(1, '업비트'),
               SegmentItem(2, '빗썸'),
@@ -95,19 +96,19 @@ class _CatalogPageState extends State<CatalogPage> {
             children: [
               FilledButton(onPressed: () {}, child: const Text('매수하기')),
               FilledButton(
-                style: TryptoButtons.secondary,
+                style: TryptoButtons.secondary(context),
                 onPressed: () {},
                 child: const Text('보조'),
               ),
               FilledButton(
-                style: TryptoButtons.destructive,
+                style: TryptoButtons.destructive(context),
                 onPressed: () {},
                 child: const Text('라운드 종료'),
               ),
               OutlinedButton(onPressed: () {}, child: const Text('외곽선')),
               TextButton(onPressed: () {}, child: const Text('고스트')),
               TextButton(
-                style: TryptoButtons.link,
+                style: TryptoButtons.link(context),
                 onPressed: () {},
                 child: const Text('링크'),
               ),
@@ -245,7 +246,7 @@ class _CatalogPageState extends State<CatalogPage> {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(TryptoRadius.md),
-            border: Border.all(color: TryptoPalette.border),
+            border: Border.all(color: context.tryptoColors.border),
           ),
         ),
         const SizedBox(height: TryptoSpacing.xs),

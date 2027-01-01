@@ -14,14 +14,7 @@ class SplashPage extends StatelessWidget {
           children: [
             AppLogo(size: 48),
             SizedBox(height: 16),
-            Text(
-              'trypto',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
-            ),
+            AppWordmark(size: 32),
             SizedBox(height: 24),
             SizedBox(
               width: 22,

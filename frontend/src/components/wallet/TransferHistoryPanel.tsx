@@ -38,10 +38,10 @@ const STATUS_LABEL: Record<TransferRecord["status"], string> = {
 };
 
 const STATUS_CLASS: Record<TransferRecord["status"], string> = {
-  PENDING: "bg-chart-4/15 text-chart-4 border-chart-4/30",
+  PENDING: "bg-highlight-soft text-warning border-highlight-border",
   PROCESSING: "bg-chart-3/15 text-chart-3 border-chart-3/30",
   COMPLETED: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30",
-  FAILED: "bg-destructive/15 text-destructive border-destructive/30",
+  FAILED: "bg-destructive/15 text-negative border-destructive/30",
   RETURNED: "bg-orange-500/15 text-orange-600 border-orange-500/30",
   DELAYED: "bg-amber-500/15 text-amber-600 border-amber-500/30",
 };

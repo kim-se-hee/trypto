@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/realtime/ticker_store.dart';
 import '../../core/theme/theme.dart';
+import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../models/candle.dart';
 import 'candle_painter.dart';
@@ -354,7 +355,7 @@ class _CandleChartState extends ConsumerState<CandleChart> {
           margin: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
           padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.sm),
           decoration: BoxDecoration(
-            color: TryptoPalette.secondary,
+            color: context.tryptoColors.muted,
             borderRadius: BorderRadius.circular(TryptoRadius.md),
           ),
           child: Row(

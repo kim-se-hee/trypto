@@ -9,6 +9,7 @@ import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../core/widgets/no_round_notice.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../models/enums.dart';
@@ -147,7 +148,7 @@ class _RegretAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) => AppBar(
     title: const Text('투자 복기'),
-    actions: const [MypageButton()],
+    actions: const [ThemeToggle(), MypageButton()],
   );
 }
 

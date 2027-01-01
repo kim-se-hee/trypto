@@ -55,7 +55,7 @@ class TryptoBadge extends StatelessWidget {
   }
 }
 
-/// 등락률·수익률 배지. 양수는 `positive/15`, 음수는 `negative/20`, **0 은 배경 없이 보조색**
+/// 등락률·수익률 배지. 양수는 초록, 음수는 빨강, **0 은 배경 없이 보조색**
 /// 이다 (§5.1.5, §8.1.3 알파 표).
 class ProfitBadge extends StatelessWidget {
   const ProfitBadge({
@@ -76,8 +76,8 @@ class ProfitBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     final (Color fg, Color? bg) = switch (value) {
-      > 0 => (colors.positive, colors.positive.withValues(alpha: 0.15)),
-      < 0 => (colors.negative, colors.negative.withValues(alpha: 0.20)),
+      > 0 => (colors.positive, colors.positiveSoft),
+      < 0 => (colors.negative, colors.negativeSoft),
       _ => (scheme.onSurfaceVariant, null),
     };
 
@@ -93,7 +93,7 @@ class ProfitBadge extends StatelessWidget {
   }
 }
 
-/// 대기·경고 배지 (`--warning` #F0A030). 주문 `PENDING`, 송금 `PENDING` 에 쓴다.
+/// 대기·경고 배지. 주문 `PENDING`, 송금 `PENDING` 에 쓴다.
 class WarningBadge extends StatelessWidget {
   const WarningBadge({super.key, required this.label, this.icon});
 
@@ -102,11 +102,11 @@ class WarningBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warning = context.tryptoColors.warning;
+    final colors = context.tryptoColors;
     return TryptoBadge(
       label: label,
-      foreground: warning,
-      background: warning.withValues(alpha: 0.15),
+      foreground: colors.warning,
+      background: colors.warningSoft,
       icon: icon,
     );
   }

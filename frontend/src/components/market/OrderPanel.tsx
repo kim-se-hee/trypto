@@ -64,7 +64,7 @@ const STATUS_STYLES: Record<OrderStatus, { text: string; className: string }> = 
   FILLED: { text: "체결", className: "bg-positive/15 text-positive" },
   PENDING: { text: "대기", className: "bg-warning/15 text-warning" },
   CANCELED: { text: "취소", className: "bg-muted text-muted-foreground" },
-  FAILED: { text: "실패", className: "bg-destructive/15 text-destructive" },
+  FAILED: { text: "실패", className: "bg-destructive/15 text-negative" },
 };
 
 function formatNumber(value: number, digits = 0) {
@@ -529,7 +529,7 @@ export function OrderPanel({
           </div>
 
           {mappedUnavailable && orderTargetFailure === "NO_ROUND" && (
-            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-3 text-xs text-warning-foreground">
+            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-3 text-xs text-warning">
               <p>진행 중인 라운드가 없어 주문할 수 없습니다.</p>
               <Link
                 to="/round/new"
@@ -541,13 +541,13 @@ export function OrderPanel({
           )}
 
           {mappedUnavailable && orderTargetFailure === "COIN_UNLISTED" && (
-            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
               이 코인은 아직 주문을 지원하지 않습니다.
             </div>
           )}
 
           {mappedUnavailable && orderTargetFailure === "LOOKUP_FAILED" && (
-            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+            <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
               주문 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
             </div>
           )}
@@ -561,7 +561,7 @@ export function OrderPanel({
                   className={cn(
                     "rounded-xl px-2 py-2 text-xs font-semibold transition-all",
                     activeTab === tab.key
-                      ? "bg-card text-foreground shadow-sm"
+                      ? "bg-segment text-link shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -579,7 +579,7 @@ export function OrderPanel({
                   className={cn(
                     "flex-1 rounded-lg px-3 py-1.5 transition-all",
                     historyFilter === "filled"
-                      ? "bg-card text-foreground shadow-sm"
+                      ? "bg-segment text-link shadow-sm"
                       : "hover:text-foreground",
                   )}
                 >
@@ -590,7 +590,7 @@ export function OrderPanel({
                   className={cn(
                     "flex-1 rounded-lg px-3 py-1.5 transition-all",
                     historyFilter === "pending"
-                      ? "bg-card text-foreground shadow-sm"
+                      ? "bg-segment text-link shadow-sm"
                       : "hover:text-foreground",
                   )}
                 >
@@ -607,14 +607,14 @@ export function OrderPanel({
                 return (
                   <div
                     key={item.orderId}
-                    className="rounded-xl border border-border/60 bg-white px-4 py-3 shadow-sm transition hover:shadow-card-hover"
+                    className="rounded-xl border border-border/60 bg-card px-4 py-3 shadow-sm transition hover:shadow-card-hover"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span
                           className={cn(
                             "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                            isBuySide ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive",
+                            isBuySide ? "bg-primary-soft text-primary-soft-foreground" : "bg-negative-soft text-negative",
                           )}
                         >
                           {isBuySide ? "매수" : "매도"}
@@ -630,7 +630,7 @@ export function OrderPanel({
                         {item.status === "PENDING" && (
                           <button
                             onClick={() => void handleCancel(item.orderId)}
-                            className="rounded-full border border-border/60 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground transition hover:border-destructive/30 hover:text-destructive"
+                            className="rounded-full border border-border/60 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground transition hover:border-destructive/30 hover:text-negative"
                           >
                             취소
                           </button>
@@ -698,7 +698,7 @@ export function OrderPanel({
               )}
 
               {historyError && (
-                <p className="text-xs font-medium text-destructive">{historyError}</p>
+                <p className="text-xs font-medium text-negative">{historyError}</p>
               )}
             </div>
           )}
@@ -720,8 +720,8 @@ export function OrderPanel({
                     className={cn(
                       "rounded-xl border px-3 py-2 text-xs font-semibold transition-all",
                       orderType === type.key
-                        ? "border-primary bg-primary/10 text-primary shadow-sm"
-                        : "border-border/60 bg-white text-muted-foreground hover:text-foreground",
+                        ? "border-link bg-accent text-accent-foreground"
+                        : "border-border/60 bg-card text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {type.label}
@@ -741,7 +741,7 @@ export function OrderPanel({
                   <label className="text-xs font-semibold text-muted-foreground">
                     {isBuy ? "매수 가격" : "매도 가격"} ({baseCurrency})
                   </label>
-                  <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-border/70 bg-white px-3 py-2">
+                  <div className="mt-1.5 flex items-center gap-2 rounded-2xl border border-border/70 bg-card px-3 py-2">
                     <Input
                       value={isMarket ? formatPrice(currentPrice) : price}
                       onChange={(event) => handlePriceChange(event.target.value)}
@@ -772,7 +772,7 @@ export function OrderPanel({
                 {showQuantityInput && (
                   <div>
                     <label className="text-xs font-semibold text-muted-foreground">주문 수량 ({coinSymbol})</label>
-                    <div className="mt-1.5 rounded-2xl border border-border/70 bg-white px-3 py-2">
+                    <div className="mt-1.5 rounded-2xl border border-border/70 bg-card px-3 py-2">
                       <Input
                         value={quantity}
                         onChange={(event) => handleQuantityChange(event.target.value)}
@@ -788,7 +788,7 @@ export function OrderPanel({
                     <button
                       key={ratio}
                       onClick={() => handleRatioClick(ratio)}
-                      className="rounded-lg border border-border/70 bg-white px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/30 hover:text-foreground"
+                      className="rounded-lg border border-border/70 bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/30 hover:text-foreground"
                     >
                       {ratio}%
                     </button>
@@ -798,7 +798,7 @@ export function OrderPanel({
                 {showAmountInput && (
                   <div>
                     <label className="text-xs font-semibold text-muted-foreground">주문 총액 ({baseCurrency})</label>
-                    <div className="mt-1.5 rounded-2xl border border-border/70 bg-white px-3 py-2">
+                    <div className="mt-1.5 rounded-2xl border border-border/70 bg-card px-3 py-2">
                       <Input
                         value={amount}
                         onChange={(event) => handleAmountChange(event.target.value)}
@@ -816,11 +816,11 @@ export function OrderPanel({
               </div>
 
               {availabilityError && (
-                <p className="mt-2 text-xs font-medium text-destructive">{availabilityError}</p>
+                <p className="mt-2 text-xs font-medium text-negative">{availabilityError}</p>
               )}
 
               {submitError && (
-                <p className="mt-2 text-xs font-medium text-destructive">{submitError}</p>
+                <p className="mt-2 text-xs font-medium text-negative">{submitError}</p>
               )}
 
               {orderNotice && (
@@ -864,7 +864,7 @@ export function OrderPanel({
                   지금 할 수 있는 한 가지만 남긴다 */}
               {needsLogin ? (
                 <Button
-                  className="mt-5 h-11 w-full rounded-xl text-sm font-semibold"
+                  className="mt-5 w-full"
                   onClick={onRequireLogin}
                 >
                   로그인하고 주문하기
@@ -872,8 +872,7 @@ export function OrderPanel({
               ) : (
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   <Button
-                    variant="outline"
-                    className="h-11 rounded-xl text-sm font-semibold"
+                    variant="ghost"
                     onClick={() => {
                       resetInputs();
                       setOrderNotice(null);
@@ -882,10 +881,7 @@ export function OrderPanel({
                     초기화
                   </Button>
                   <Button
-                    className={cn(
-                      "h-11 rounded-xl text-sm font-semibold",
-                      isBuy ? "bg-primary text-primary-foreground" : "bg-destructive text-white",
-                    )}
+                    variant={isBuy ? "default" : "destructive"}
                     onClick={() => void handleSubmitOrder()}
                     disabled={isSubmitting || mappedUnavailable}
                   >

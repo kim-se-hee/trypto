@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
+import { Logo } from "@/components/layout/Logo";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { socialLogin } from "@/lib/api/auth-api";
 import {
@@ -114,27 +116,20 @@ function CallbackError({ message }: { message: string }) {
   const navigate = useNavigate();
 
   return (
-    <div className="rounded-xl border border-border bg-card p-6">
-      <p className="text-sm font-medium text-destructive">{message}</p>
-      <button
-        type="button"
-        onClick={() => navigate("/login", { replace: true })}
-        className="mt-4 h-10 w-full rounded-lg bg-primary text-sm font-semibold text-white transition-all duration-150 hover:bg-primary/90 active:scale-[0.98]"
-      >
+    <div className="rounded-3xl border border-b-4 border-border border-b-card-edge bg-card p-6">
+      <p className="text-sm font-medium text-negative">{message}</p>
+      <Button className="mt-4 w-full" onClick={() => navigate("/login", { replace: true })}>
         로그인 화면으로 돌아가기
-      </button>
+      </Button>
     </div>
   );
 }
 
 function CallbackShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-background bg-page px-4">
       <div className="w-full max-w-[380px] text-center">
-        <div className="mb-8 inline-flex items-center gap-2.5">
-          <img src="/favicon.png" alt="trypto" className="h-9 w-9 rounded-xl" />
-          <span className="text-2xl font-extrabold tracking-tight">trypto</span>
-        </div>
+        <Logo className="mb-8 justify-center" />
         {children}
       </div>
     </div>

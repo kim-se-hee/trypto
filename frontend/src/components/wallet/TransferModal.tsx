@@ -153,7 +153,7 @@ export function TransferModal({
               </SelectContent>
             </Select>
             {errors.destination && (
-              <p className="text-xs text-destructive">{errors.destination}</p>
+              <p className="text-xs text-negative">{errors.destination}</p>
             )}
           </div>
 
@@ -188,7 +188,7 @@ export function TransferModal({
               {coin.coinSymbol}
             </p>
             {errors.amount && (
-              <p className="text-xs text-destructive">{errors.amount}</p>
+              <p className="text-xs text-negative">{errors.amount}</p>
             )}
           </div>
 
@@ -199,7 +199,7 @@ export function TransferModal({
           )}
 
           {error && (
-            <p className="text-center text-sm text-destructive">{error}</p>
+            <p className="text-center text-sm text-negative">{error}</p>
           )}
 
           {/* Submit */}

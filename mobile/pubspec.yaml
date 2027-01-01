@@ -62,8 +62,8 @@ flutter:
   assets:
     - assets/images/
 
-  # 폰트 파일은 assets/fonts/README.md 의 출처에서 받아 번들한다(OFL/Apache 라이선스).
-  # Pretendard 는 본문·UI, NotoSansKR ExtraBold 는 큰 강조 숫자, RobotoMono 는 시세 숫자에 쓴다.
+  # 폰트 파일은 assets/fonts/README.md 의 출처에서 받아 번들한다.
+  # Pretendard 는 본문·숫자, TmoneyRoundWind 는 제목과 큰 버튼에 쓴다.
   fonts:
     - family: Pretendard
       fonts:
@@ -75,13 +75,7 @@ flutter:
           weight: 600
         - asset: assets/fonts/Pretendard-Bold.otf
           weight: 700
-    - family: NotoSansKR
+    - family: TmoneyRoundWind
       fonts:
-        - asset: assets/fonts/NotoSansKR-ExtraBold.otf
+        - asset: assets/fonts/TmoneyRoundWind-ExtraBold.ttf
           weight: 800
-    - family: RobotoMono
-      fonts:
-        - asset: assets/fonts/RobotoMono-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/RobotoMono-Bold.ttf
-          weight: 700

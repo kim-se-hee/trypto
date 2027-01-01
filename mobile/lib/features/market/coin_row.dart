@@ -56,8 +56,10 @@ class CoinRow extends StatelessWidget {
       child: Container(
         height: kCoinRowHeight,
         padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: TryptoPalette.border)),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: context.tryptoColors.border),
+          ),
         ),
         child: Row(
           children: [

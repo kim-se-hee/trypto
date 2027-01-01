@@ -68,7 +68,7 @@ export function ViolationTradeList({ trades }: ViolationTradeListProps) {
                 className={cn(
                   "rounded-md px-3 py-1 text-xs font-semibold transition-all",
                   filter === tab.key
-                    ? "bg-card text-foreground shadow-sm"
+                    ? "bg-segment text-link shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -89,7 +89,7 @@ export function ViolationTradeList({ trades }: ViolationTradeListProps) {
               className={cn(
                 "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
                 exchangeFilter === item.id
-                  ? "border-primary/40 bg-primary/10 text-primary"
+                  ? "border-link bg-accent text-accent-foreground"
                   : "border-border text-muted-foreground hover:text-foreground",
               )}
             >

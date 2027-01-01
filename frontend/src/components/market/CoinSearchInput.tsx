@@ -17,7 +17,7 @@ export function CoinSearchInput({ value, onChange }: CoinSearchInputProps) {
         onKeyDown={(e) => {
           if (e.key === "Escape") onChange("");
         }}
-        className="h-10 w-full rounded-full border-0 bg-secondary/40 pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:bg-white focus:shadow-[0_0_0_3px_rgba(118,69,217,0.1)]"
+        className="h-11 w-full rounded-[17px] border border-input bg-muted pl-10 pr-10 text-[15px] text-foreground placeholder:text-subtle-foreground outline-none transition-colors focus:border-ring"
       />
       {value && (
         <button

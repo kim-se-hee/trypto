@@ -13,10 +13,15 @@ void showAppSnackbar(
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: Text(
+        message,
+        style: isError
+            ? TextStyle(color: context.tryptoColors.onDestructive)
+            : null,
+      ),
       action: action,
       duration: Duration(seconds: isError ? 4 : 2),
-      backgroundColor: isError ? context.tryptoColors.negative : null,
+      backgroundColor: isError ? context.tryptoColors.destructive : null,
     ),
   );
 }

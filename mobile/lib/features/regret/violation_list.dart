@@ -73,6 +73,7 @@ class ExchangeFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExchangeSegment<int?>(
+      tone: SegmentTone.brand,
       items: [
         const SegmentItem<int?>(null, '전 거래소'),
         for (final exchange in exchanges)

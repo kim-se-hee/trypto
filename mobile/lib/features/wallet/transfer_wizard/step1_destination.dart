@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/theme.dart';
+import '../../../core/theme/trypto_colors.dart';
 import '../../../core/widgets/numeric_text.dart';
 import 'step2_amount.dart';
 import 'transfer_draft.dart';
@@ -143,7 +144,7 @@ class TransferStepHeader extends StatelessWidget {
           '$step / 3',
           size: 11,
           weight: FontWeight.w500,
-          color: theme.colorScheme.primary,
+          color: context.tryptoColors.link,
         ),
         const SizedBox(height: TryptoSpacing.xs),
         Text(title, style: theme.textTheme.titleLarge),

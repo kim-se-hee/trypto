@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
 import { MarketOverviewCards } from "@/components/market/MarketOverviewCards";
 import { ExchangeTabs } from "@/components/market/ExchangeTabs";
 import { CoinSearchInput } from "@/components/market/CoinSearchInput";
@@ -182,8 +182,7 @@ export function MarketPage() {
   }));
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       {/* Page header */}
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -281,6 +280,6 @@ export function MarketPage() {
           * 시세 데이터는 모의투자용이며 실제 시세와 다를 수 있습니다.
         </p>
       </main>
-    </div>
+    </AppShell>
   );
 }
