@@ -33,7 +33,9 @@ void main() {
   late TickerStore store;
 
   setUp(() {
-    store = TickerStore()..switchExchange([coin('BTC'), coin('ETH')]);
+    store = TickerStore()
+      ..hold()
+      ..seed([coin('BTC'), coin('ETH')]);
   });
 
   tearDown(() => store.dispose());
@@ -124,18 +126,30 @@ void main() {
     expect(seen.last, isNull);
   });
 
-  testWidgets('거래소를 전환하면 버퍼와 notifier 가 비워진다', (tester) async {
-    store.ingest([tick('BTC', price: 100, timestamp: 1)]);
-    store.switchExchange([coin('XRP', price: 700)]);
-    await tester.pump();
+  testWidgets('목록을 다시 받으면 보고 있던 행이 새 값으로 바뀌고 계속 이어진다', (tester) async {
+    final watched = store.row('BTC')!;
+    store.seed([coin('BTC', price: 200), coin('XRP', price: 700)]);
 
-    expect(store.row('BTC'), isNull);
+    expect(watched.value.price, 200);
     expect(store.row('XRP')!.value.price, 700);
-    expect(store.orderDirty, isFalse);
+
+    store.ingest([tick('BTC', price: 210, timestamp: 1)]);
+    await tester.pump();
+    expect(watched.value.price, 210);
   });
 
-  testWidgets('비활성 상태에서는 틱을 받지 않는다', (tester) async {
-    store.setActive(false);
+  testWidgets('보는 화면이 둘이면 하나가 떠나도 틱을 계속 받는다', (tester) async {
+    store.hold();
+    store.release();
+
+    store.ingest([tick('BTC', price: 999, timestamp: 1)]);
+    await tester.pump();
+
+    expect(store.row('BTC')!.value.price, 999);
+  });
+
+  testWidgets('보는 화면이 없으면 틱을 받지 않는다', (tester) async {
+    store.release();
     var notifications = 0;
     store.row('BTC')!.addListener(() => notifications++);
 

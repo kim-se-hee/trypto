@@ -368,7 +368,8 @@ void main() {
   /// 보고 접으면 high=low=close=110 이 된다.
   testWidgets('TickerStore 를 통과한 한 프레임의 체결이 봉의 고가·저가를 지킨다', (tester) async {
     final store = TickerStore()
-      ..switchExchange([
+      ..hold()
+      ..seed([
         const ExchangeCoin(
           exchangeCoinId: 1,
           coinId: 1,

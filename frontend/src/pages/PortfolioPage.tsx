@@ -1,153 +1,116 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { ExchangeTabs } from "@/components/market/ExchangeTabs";
 import { AssetSummaryCard } from "@/components/portfolio/AssetSummaryCard";
 import { DonutChart } from "@/components/portfolio/DonutChart";
 import { HoldingsTable } from "@/components/portfolio/HoldingsTable";
-import { NoRoundNotice } from "@/components/round/NoRoundNotice";
+import { NoticePanel } from "@/components/ui/notice-panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRound } from "@/contexts/RoundContext";
+import { useIsNarrow } from "@/hooks/useMediaQuery";
+import { usePortfolio } from "@/hooks/usePortfolio";
+import { buildSlices, tonesOf } from "@/lib/donut";
 import { EXCHANGES } from "@/lib/types/coins";
-import type { HoldingData, PortfolioSummary } from "@/lib/types/portfolio";
-import { getMyHoldings, type MyHoldingsResponse } from "@/lib/api/portfolio-api";
-
-function toPortfolioSummary(
-  exchangeId: number,
-  data: MyHoldingsResponse,
-): PortfolioSummary {
-  const exchange = EXCHANGES.find((e) => e.id === exchangeId);
-  return {
-    exchangeId: exchange?.key ?? String(exchangeId),
-    exchangeName: exchange?.name ?? String(exchangeId),
-    baseCurrency: data.baseCurrencySymbol,
-    availableCash: Number(data.baseCurrencyBalance),
-    holdings: data.holdings.map((h): HoldingData => ({
-      coinSymbol: h.coinSymbol,
-      coinName: h.coinName,
-      quantity: Number(h.quantity),
-      avgBuyPrice: Number(h.avgBuyPrice),
-      currentPrice: Number(h.currentPrice),
-    })),
-  };
-}
+import { cn } from "@/lib/utils";
 
 export function PortfolioPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isNarrow = useIsNarrow();
   const { user } = useAuth();
   const { activeRound } = useRound();
 
-  const exchangeTabItems = useMemo(() => {
-    if (!activeRound) return [];
-    return activeRound.wallets.map((w) => {
-      const exchange = EXCHANGES.find((e) => e.id === w.exchangeId);
-      return {
-        id: exchange?.key ?? String(w.exchangeId),
-        name: exchange?.name ?? String(w.exchangeId),
-        baseCurrency: exchange?.baseCurrency ?? "",
-      };
-    });
-  }, [activeRound]);
+  const wallets = activeRound?.wallets ?? [];
+  const exchanges = EXCHANGES.filter((e) => wallets.some((w) => w.exchangeId === e.id));
+  const exchange = exchanges.find((e) => e.key === searchParams.get("exchange")) ?? exchanges[0] ?? null;
+  const wallet = wallets.find((w) => w.exchangeId === exchange?.id) ?? null;
 
-  const defaultExchange = exchangeTabItems[0]?.id ?? "upbit";
-  const selectedExchange = searchParams.get("exchange") ?? defaultExchange;
+  const { portfolio, isLoading, retry } = usePortfolio(wallet, user?.userId ?? null);
 
-  // 부제는 지금 보고 있는 거래소 지갑을 설명하는 문장이다. 라운드가 없으면 설명할 지갑이 없고,
-  // 라운드가 있으면 포트폴리오를 다 불러오기 전에도 고른 탭을 곧바로 따라가야 한다.
-  const selectedExchangeItem = exchangeTabItems.find((e) => e.id === selectedExchange);
-
-  const [portfolio, setPortfolio] = useState<PortfolioSummary | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const loadPortfolio = useCallback(async () => {
-    if (!user || !activeRound) return;
-
-    const exchange = EXCHANGES.find((e) => e.key === selectedExchange);
-    if (!exchange) return;
-
-    const wallet = activeRound.wallets.find((w) => w.exchangeId === exchange.id);
-    if (!wallet) return;
-
-    setLoading(true);
-    try {
-      const data = await getMyHoldings(wallet.walletId);
-      setPortfolio(toPortfolioSummary(exchange.id, data));
-    } catch (error) {
-      console.error("Failed to load portfolio", error);
-      setPortfolio(null);
-    } finally {
-      setLoading(false);
+  const renderContent = () => {
+    if (!exchange) {
+      return (
+        <NoticePanel
+          title="진행 중인 라운드가 없습니다"
+          description="라운드를 시작하면 산 코인이 여기에 나옵니다."
+          actionLabel="새 라운드 시작"
+          onAction={() => navigate("/round/new")}
+          className="md:pt-[76px] md:pb-[84px]"
+        />
+      );
     }
-  }, [user, activeRound, selectedExchange]);
+    if (isLoading) {
+      return (
+        <p className="py-20 text-center text-sm font-medium text-muted-foreground">포트폴리오를 불러오는 중입니다.</p>
+      );
+    }
+    if (!portfolio) {
+      return (
+        <NoticePanel
+          title="포트폴리오를 불러오지 못했습니다"
+          description="잠시 후 다시 시도해 주세요."
+          actionLabel="다시 시도"
+          onAction={retry}
+          className="md:pt-[76px] md:pb-[84px]"
+        />
+      );
+    }
 
-  useEffect(() => {
-    void loadPortfolio();
-  }, [loadPortfolio]);
+    const slices = buildSlices(portfolio);
+    // 가진 것이 하나도 없으면 나눌 조각이 없어 도넛 차트를 그리지 않는다.
+    const hasAsset = slices.length > 0;
+
+    return (
+      <>
+        <AssetSummaryCard portfolio={portfolio} compact={isNarrow} />
+        <div
+          className={cn(
+            "grid gap-3 md:gap-[18px]",
+            hasAsset && "min-[1240px]:grid-cols-[minmax(0,1fr)_320px]",
+          )}
+        >
+          {portfolio.holdings.length > 0 ? (
+            <HoldingsTable
+              key={exchange.key}
+              holdings={portfolio.holdings}
+              baseCurrency={portfolio.baseCurrency}
+              exchangeKey={exchange.key}
+              tones={tonesOf(slices)}
+              compact={isNarrow}
+            />
+          ) : (
+            <NoticePanel
+              title="아직 산 코인이 없습니다"
+              description="마켓에서 산 코인이 여기에 나옵니다."
+              actionLabel="마켓으로 가기"
+              onAction={() => navigate(`/market?exchange=${exchange.key}`)}
+            />
+          )}
+          {hasAsset && <DonutChart key={exchange.key} slices={slices} baseCurrency={portfolio.baseCurrency} />}
+        </div>
+        <p className="mx-1.5 text-[12.5px] font-medium text-subtle-foreground max-md:hidden">모의투자 데이터입니다.</p>
+      </>
+    );
+  };
 
   return (
     <AppShell>
-
-      {/* Page header */}
-      <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="font-display text-2xl tracking-tight sm:text-3xl">투자내역</h1>
-              {selectedExchangeItem && (
-                <p className="mt-1.5 text-sm text-muted-foreground sm:mt-2">
-                  {selectedExchangeItem.name} 기준 · {selectedExchangeItem.baseCurrency} 마켓
-                </p>
-              )}
-            </div>
-            <ExchangeTabs
-              exchanges={exchangeTabItems}
-              selected={selectedExchange}
-              onSelect={(id) => setSearchParams({ exchange: id })}
-            />
-          </div>
-        </div>
-      </section>
-
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">로딩 중...</p>
-        ) : portfolio ? (
-          <>
-            {/* 2-column layout */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
-              {/* Left column — summary + chart */}
-              <div className="flex flex-col gap-6">
-                <AssetSummaryCard
-                  availableCash={portfolio.availableCash}
-                  holdings={portfolio.holdings}
-                  baseCurrency={portfolio.baseCurrency}
-                />
-                <DonutChart
-                  availableCash={portfolio.availableCash}
-                  holdings={portfolio.holdings}
-                  baseCurrency={portfolio.baseCurrency}
-                />
-              </div>
-
-              {/* Right column — holdings table */}
-              <HoldingsTable
-                holdings={portfolio.holdings}
-                baseCurrency={portfolio.baseCurrency}
-              />
-            </div>
-
-            {/* Footer info */}
-            <p className="mt-3 text-[11px] text-muted-foreground/60">
-              * 모의투자 데이터입니다.
-            </p>
-          </>
-        ) : activeRound ? (
-          <p className="text-sm text-muted-foreground">
-            포트폴리오 데이터를 불러올 수 없습니다.
-          </p>
-        ) : (
-          <NoRoundNotice description="진행 중인 라운드가 없어 포트폴리오가 비어 있습니다." />
+      <main className="mx-auto flex max-w-[1320px] flex-col gap-3 px-3.5 pt-1 pb-4 md:gap-[18px] md:px-6 md:pt-[22px] md:pb-[30px]">
+        <h1 className="sr-only">포트폴리오</h1>
+        {exchange && (
+          <SegmentedControl
+            label="거래소"
+            tone="brand"
+            fullWidth
+            size={isNarrow ? "lg" : "default"}
+            className={cn("shrink-0 bg-card", !isNarrow && "w-full max-w-[380px] rounded-[20px]")}
+            itemClassName={isNarrow ? "px-0" : "h-10 rounded-[15px] px-0 text-[15px] tracking-[-0.02em]"}
+            items={exchanges.map(({ key, name }) => ({ value: key, label: name }))}
+            value={exchange.key}
+            onChange={(key) => setSearchParams({ exchange: key })}
+          />
         )}
+        {renderContent()}
       </main>
     </AppShell>
   );

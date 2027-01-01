@@ -34,8 +34,7 @@ import 'order_repository.dart';
 import 'order_sheet.dart';
 import 'order_target.dart';
 
-/// 마켓 셸 브랜치 **위로** push 된다. 마켓 탭은 계속 선택 상태이므로 `TickerStore` 가 살아
-/// 있고 차트는 별도로 토픽을 구독하지 않는다(계획서 §5.4).
+/// 셸 **위로** push 된다. 마켓 목록뿐 아니라 포트폴리오에서도 열린다.
 class CoinDetailPage extends ConsumerStatefulWidget {
   const CoinDetailPage({super.key, required this.symbol});
 
@@ -48,9 +47,8 @@ class CoinDetailPage extends ConsumerStatefulWidget {
 class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
   CandleInterval _interval = CandleInterval.day1;
 
-  /// 이 화면은 마켓을 루트 네비게이터 위로 덮는다. 가려진 마켓 페이지는 자기 티커 구독을
-  /// 끊고 스토어를 멈추려 하므로, 상세가 직접 스토어를 잡고(hold) 같은 토픽을 구독해 현재가·
-  /// 캔들 실시간 갱신을 잇는다. 거래소는 진입 시점에 고정된다(쿼리 파라미터).
+  /// 가려진 마켓 페이지는 시세를 놓으므로, 상세가 직접 스토어를 잡고(hold) 토픽을 구독해
+  /// 현재가·캔들 실시간 갱신을 잇는다. 거래소는 진입 시점에 고정된다(쿼리 파라미터).
   void Function()? _cancelTickers;
   bool _bound = false;
 
@@ -64,12 +62,18 @@ class _CoinDetailPageState extends ConsumerState<CoinDetailPage> {
     super.didChangeDependencies();
     if (_bound) return;
     _bound = true;
-    final store = ref.read(tickerStoreProvider);
-    _store = store;
-    store.hold();
     final exchange = ExchangeIds.byKey(
       GoRouterState.of(context).uri.queryParameters['exchange'],
     );
+    final store = ref.read(tickerStoreProvider(exchange.id));
+    _store = store;
+    // 마켓에서 보던 거래소가 아니면 들고 있던 현재가가 오래된 것이라 한 번 새로 받는다.
+    if (!store.isLive && ref.exists(marketCoinsProvider(exchange.id))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.invalidate(marketCoinsProvider(exchange.id));
+      });
+    }
+    store.hold();
     _cancelTickers = ref
         .read(stompServiceProvider)
         .subscribe(
@@ -396,7 +400,9 @@ class _ChartCard extends ConsumerWidget {
             RepaintBoundary(
               child: _Quote(
                 entry: entry,
-                row: ref.watch(tickerStoreProvider).row(entry.symbol),
+                row: ref
+                    .watch(tickerStoreProvider(exchange.id))
+                    .row(entry.symbol),
                 exchange: exchange,
               ),
             ),

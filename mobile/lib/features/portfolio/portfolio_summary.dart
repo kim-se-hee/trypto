@@ -5,8 +5,9 @@ import '../../models/portfolio.dart';
 
 /// 보유 종목 하나의 파생값(사양서 §5.1.5). 서버는 평가금액도 손익도 주지 않는다.
 class HoldingView {
-  HoldingView(this.holding)
-    : evalAmount = holding.currentPrice.dec * holding.quantity.dec,
+  HoldingView(this.holding, {double? livePrice})
+    : evalAmount =
+          (livePrice ?? holding.currentPrice).dec * holding.quantity.dec,
       buyAmount = holding.avgBuyPrice.dec * holding.quantity.dec;
 
   final HoldingSnapshot holding;
@@ -19,14 +20,10 @@ class HoldingView {
 
   double get quantity => holding.quantity;
 
-  double get avgBuyPrice => holding.avgBuyPrice;
-
-  double get currentPrice => holding.currentPrice;
-
   Decimal get profitLoss => evalAmount - buyAmount;
 
-  /// 퍼센트 값 그 자체다(12.34 = +12.34%). 티커의 `changeRate`(비율)와 단위가 다르다.
-  double get profitRate => _percent(profitLoss, buyAmount);
+  /// 비율이다(0.1234 = 12.34%).
+  double get profitRate => _rate(profitLoss, buyAmount);
 }
 
 /// 자산 요약(사양서 §5.1.3). 계산은 전부 `Decimal` 로 한다 — 8자리 수량 × 원 단위 가격을
@@ -40,8 +37,15 @@ class PortfolioSummary {
     required this.holdings,
   });
 
-  factory PortfolioSummary.of(MyHoldings source) {
-    final views = [for (final holding in source.holdings) HoldingView(holding)];
+  /// [livePrices] 에 있는 코인은 응답의 현재가 대신 그 값으로 계산한다.
+  factory PortfolioSummary.of(
+    MyHoldings source, {
+    Map<String, double> livePrices = const {},
+  }) {
+    final views = [
+      for (final holding in source.holdings)
+        HoldingView(holding, livePrice: livePrices[holding.coinSymbol]),
+    ];
     var totalBuy = Decimal.zero;
     var totalEval = Decimal.zero;
     for (final view in views) {
@@ -59,7 +63,7 @@ class PortfolioSummary {
 
   final String baseCurrency;
 
-  /// 사용 가능 기준통화 잔고. 보유 코인이 0개여도 이 값은 있다.
+  /// 기축통화 총 잔고. 미체결 주문에 묶인 금액도 들어 있다.
   final Decimal cash;
 
   final Decimal totalBuy;
@@ -70,23 +74,17 @@ class PortfolioSummary {
 
   Decimal get profitLoss => totalEval - totalBuy;
 
-  double get profitRate => _percent(profitLoss, totalBuy);
+  double get profitRate => _rate(profitLoss, totalBuy);
 }
 
-double _percent(Decimal profitLoss, Decimal base) {
+double _rate(Decimal profitLoss, Decimal base) {
   if (base <= Decimal.zero) return 0;
-  return (profitLoss / base).toDouble() * 100;
+  return (profitLoss / base).toDouble();
 }
 
-/// 웹은 응답 순서 그대로라 사용자가 볼 기준이 없다. 기본값을 평가금액 내림차순으로 둔다.
 enum HoldingSortKey {
   evalAmount('평가금액'),
-  profitLoss('평가손익'),
-  profitRate('수익률'),
-  quantity('보유수량'),
-  avgBuyPrice('평균매수가'),
-  currentPrice('현재가'),
-  name('코인명');
+  profitRate('수익률');
 
   const HoldingSortKey(this.label);
 
@@ -99,15 +97,12 @@ List<HoldingView> sortHoldings(
   bool descending = true,
 }) {
   final sign = descending ? -1 : 1;
-  return [...holdings]..sort((a, b) => sign * _compare(a, b, key));
+  return [...holdings]..sort(
+    (a, b) =>
+        sign *
+        switch (key) {
+          HoldingSortKey.evalAmount => a.evalAmount.compareTo(b.evalAmount),
+          HoldingSortKey.profitRate => a.profitRate.compareTo(b.profitRate),
+        },
+  );
 }
-
-int _compare(HoldingView a, HoldingView b, HoldingSortKey key) => switch (key) {
-  HoldingSortKey.name => a.symbol.compareTo(b.symbol),
-  HoldingSortKey.evalAmount => a.evalAmount.compareTo(b.evalAmount),
-  HoldingSortKey.profitLoss => a.profitLoss.compareTo(b.profitLoss),
-  HoldingSortKey.profitRate => a.profitRate.compareTo(b.profitRate),
-  HoldingSortKey.quantity => a.quantity.compareTo(b.quantity),
-  HoldingSortKey.avgBuyPrice => a.avgBuyPrice.compareTo(b.avgBuyPrice),
-  HoldingSortKey.currentPrice => a.currentPrice.compareTo(b.currentPrice),
-};

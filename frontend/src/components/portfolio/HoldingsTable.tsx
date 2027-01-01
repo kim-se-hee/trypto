@@ -1,179 +1,157 @@
-import { useMemo, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { ChangeRateBadge } from "@/components/market/ChangeRateBadge";
+import { ProfitText } from "@/components/portfolio/ProfitText";
+import { CoinIcon } from "@/components/ui/CoinIcon";
+import { SortHeader } from "@/components/ui/SortHeader";
+import { useSort, type SortDir } from "@/hooks/useSort";
+import type { CoinTone } from "@/lib/coin-tone";
+import { formatCurrencyCompact, formatPrice, formatProfitCompact, formatQuantity } from "@/lib/formatters";
+import { valuateHolding, type ValuedHolding } from "@/lib/portfolio";
+import type { Holding } from "@/lib/types/portfolio";
 import { cn } from "@/lib/utils";
-import { formatPrice, formatQuantity, formatCurrencyCompact } from "@/lib/formatters";
-import { SortIcon } from "@/components/ui/SortIcon";
-import { useSort } from "@/hooks/useSort";
-import type { SortDir } from "@/hooks/useSort";
-import type { HoldingData } from "@/lib/types/portfolio";
 
 interface HoldingsTableProps {
-  holdings: HoldingData[];
+  holdings: Holding[];
   baseCurrency: string;
+  exchangeKey: string;
+  /** 도넛 차트에서 쓴 색. 여기에 없는 코인은 제 색으로 그린다. */
+  tones: ReadonlyMap<string, CoinTone>;
+  /** 좁은 화면. 일곱 칸이 들어가지 않아 코인, 평가금액, 수익률만 세우고 수량과 손익은 그 아래에 적는다. */
+  compact?: boolean;
 }
 
 type SortKey = "name" | "quantity" | "avgBuyPrice" | "currentPrice" | "evalAmount" | "profitLoss" | "profitRate";
 
-interface ComputedHolding extends HoldingData {
-  evalAmount: number;
-  profitLoss: number;
-  profitRate: number;
-}
+const COLUMNS: { key: SortKey; label: string; width: string }[] = [
+  { key: "name", label: "코인명", width: "w-[23%]" },
+  { key: "quantity", label: "보유수량", width: "w-[13%]" },
+  { key: "avgBuyPrice", label: "평균매수가", width: "w-[14%]" },
+  { key: "currentPrice", label: "현재가", width: "w-[14%]" },
+  { key: "evalAmount", label: "평가금액", width: "w-[13%]" },
+  { key: "profitLoss", label: "평가손익", width: "w-[12%]" },
+  { key: "profitRate", label: "수익률", width: "w-[11%]" },
+];
 
-function computeHolding(h: HoldingData): ComputedHolding {
-  const evalAmount = h.currentPrice * h.quantity;
-  const buyAmount = h.avgBuyPrice * h.quantity;
-  const profitLoss = evalAmount - buyAmount;
-  const profitRate = buyAmount > 0 ? (profitLoss / buyAmount) * 100 : 0;
-  return { ...h, evalAmount, profitLoss, profitRate };
-}
+const compareBy = (key: SortKey, dir: SortDir) => (a: ValuedHolding, b: ValuedHolding) => {
+  const order = key === "name" ? a.coinSymbol.localeCompare(b.coinSymbol) : a[key] - b[key];
+  return dir === "asc" ? order : -order;
+};
 
-// 좁은 화면에서는 일곱 칸이 들어가지 않는다. 코인·평가금액·수익률만 세우고,
-// 접은 칸 가운데 수량과 평가손익은 남은 칸 아래에 덧붙여 보여준다.
-const GRID_COLS =
-  "grid-cols-[minmax(0,1fr)_auto_76px] sm:grid-cols-[1.4fr_minmax(80px,1fr)_minmax(80px,1fr)_minmax(80px,1fr)_minmax(80px,1fr)_minmax(80px,1fr)_minmax(75px,0.8fr)]";
+const ROW_GRID =
+  "grid grid-cols-[36px_minmax(0,1fr)_auto_80px] items-center gap-2.5 max-[339px]:grid-cols-[minmax(0,1fr)_auto_76px]";
 
-export function HoldingsTable({ holdings, baseCurrency }: HoldingsTableProps) {
-  const computed = useMemo(() => holdings.map(computeHolding), [holdings]);
-
-  const comparator = useCallback((key: SortKey, dir: SortDir) => {
-    return (a: ComputedHolding, b: ComputedHolding) => {
-      let cmp = 0;
-      switch (key) {
-        case "name": cmp = a.coinSymbol.localeCompare(b.coinSymbol); break;
-        case "quantity": cmp = a.quantity - b.quantity; break;
-        case "avgBuyPrice": cmp = a.avgBuyPrice - b.avgBuyPrice; break;
-        case "currentPrice": cmp = a.currentPrice - b.currentPrice; break;
-        case "evalAmount": cmp = a.evalAmount - b.evalAmount; break;
-        case "profitLoss": cmp = a.profitLoss - b.profitLoss; break;
-        case "profitRate": cmp = a.profitRate - b.profitRate; break;
-      }
-      return dir === "asc" ? cmp : -cmp;
-    };
-  }, []);
-
-  const { sorted, sortKey, sortDir, handleSort } = useSort<ComputedHolding, SortKey>({
-    items: computed,
-    comparator,
+export function HoldingsTable({
+  holdings,
+  baseCurrency,
+  exchangeKey,
+  tones,
+  compact = false,
+}: HoldingsTableProps) {
+  const { sorted, sortKey, sortDir, handleSort } = useSort<ValuedHolding, SortKey>({
+    items: holdings.map(valuateHolding),
+    defaultKey: "evalAmount",
+    comparator: compareBy,
   });
+  const sort = { sortKey, sortDir, onSort: handleSort };
 
-  const columns: { key: SortKey; label: string; mobileHidden?: boolean }[] = [
-    { key: "name", label: "코인명" },
-    { key: "quantity", label: "보유수량", mobileHidden: true },
-    { key: "avgBuyPrice", label: "평균매수가", mobileHidden: true },
-    { key: "currentPrice", label: "현재가", mobileHidden: true },
-    { key: "evalAmount", label: "평가금액" },
-    { key: "profitLoss", label: "평가손익", mobileHidden: true },
-    { key: "profitRate", label: "수익률" },
-  ];
+  if (compact) {
+    return (
+      <section aria-label="보유 코인" className="panel px-3.5 pt-4 pb-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_80px] items-end gap-2.5 pb-1 text-[12.5px] max-[339px]:grid-cols-[minmax(0,1fr)_auto_76px]">
+          <h2 className="text-[17px] leading-[1.2] font-extrabold">보유 코인</h2>
+          <SortHeader column="evalAmount" label="평가금액" className="justify-end" {...sort} />
+          <SortHeader column="profitRate" label="수익률" className="justify-end" {...sort} />
+        </div>
+        <ul>
+          {sorted.map((h) => (
+            <li key={h.coinSymbol} className="border-t border-divider first:border-t-0">
+              <Link
+                to={`/market?exchange=${exchangeKey}&coin=${encodeURIComponent(h.coinSymbol)}`}
+                className={cn(ROW_GRID, "pressable h-[68px]")}
+              >
+                {/* 아주 좁은 폰에서는 아이콘보다 이름이 보이는 게 낫다 */}
+                <CoinIcon
+                  symbol={h.coinSymbol}
+                  size={36}
+                  tone={tones.get(h.coinSymbol)}
+                  className="max-[339px]:hidden"
+                />
+                <span className="min-w-0 leading-[1.3]">
+                  <span className="block truncate text-[15px] font-bold">{h.coinName}</span>
+                  <span className="block truncate text-[12.5px] font-medium text-subtle-foreground">
+                    {formatQuantity(h.quantity)}
+                  </span>
+                </span>
+                <span className="text-right leading-[1.3] whitespace-nowrap">
+                  <span className="block text-[15px] font-bold">{formatCurrencyCompact(h.evalAmount, baseCurrency)}</span>
+                  <ProfitText
+                    value={h.profitLoss}
+                    baseCurrency={baseCurrency}
+                    className="block text-[12.5px] font-semibold"
+                  >
+                    {formatProfitCompact(h.profitLoss, baseCurrency)}
+                  </ProfitText>
+                </span>
+                <span className="text-right">
+                  <ChangeRateBadge rate={h.profitRate} className="px-2 text-[13px]" />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const cell = "h-20 border-t border-divider pl-3 text-right text-[15px] whitespace-nowrap";
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="sm:overflow-x-auto">
-        {/* Header */}
-        <div className={cn("grid items-center gap-2 bg-secondary/30 px-3 py-3 sm:min-w-[700px] sm:gap-0 sm:px-5 sm:py-3.5", GRID_COLS)}>
-          {columns.map((col) => (
-            <button
-              key={col.key}
-              onClick={() => handleSort(col.key)}
-              className={cn(
-                "flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:text-xs",
-                col.key !== "name" && "justify-end",
-                col.mobileHidden && "hidden sm:flex",
-              )}
-            >
-              {col.key !== "name" && <SortIcon column={col.key} activeColumn={sortKey} direction={sortDir} />}
-              {col.label}
-              {col.key === "name" && <SortIcon column="name" activeColumn={sortKey} direction={sortDir} />}
-            </button>
+    <section aria-label="보유 코인" className="panel min-w-0 overflow-x-auto px-[26px] pt-[22px] pb-2">
+      <table className="w-full min-w-[640px]">
+        <thead>
+          <tr>
+            {COLUMNS.map(({ key, label, width }) => (
+              <th
+                key={key}
+                scope="col"
+                aria-sort={key !== sortKey ? undefined : sortDir === "asc" ? "ascending" : "descending"}
+                className={cn("pb-2 text-[12.5px]", width)}
+              >
+                <SortHeader column={key} label={label} className={cn(key !== "name" && "ml-auto")} {...sort} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((h) => (
+            <tr key={h.coinSymbol}>
+              <th scope="row" className="h-20 border-t border-divider text-left">
+                <span className="flex items-center gap-[11px]">
+                  <CoinIcon symbol={h.coinSymbol} size={36} tone={tones.get(h.coinSymbol)} />
+                  <span className="text-[15px] leading-[1.3] font-bold">
+                    {h.coinName}
+                    <span className="block text-[12.5px] font-medium text-subtle-foreground">{h.coinSymbol}</span>
+                  </span>
+                </span>
+              </th>
+              <td className={cn(cell, "font-medium text-muted-foreground")}>{formatQuantity(h.quantity)}</td>
+              <td className={cn(cell, "font-medium text-muted-foreground")}>
+                {formatPrice(h.avgBuyPrice, baseCurrency)}
+              </td>
+              <td className={cn(cell, "font-semibold")}>{formatPrice(h.currentPrice, baseCurrency)}</td>
+              <td className={cn(cell, "font-bold")}>{formatCurrencyCompact(h.evalAmount, baseCurrency)}</td>
+              <td className={cn(cell, "font-bold")}>
+                <ProfitText value={h.profitLoss} baseCurrency={baseCurrency}>
+                  {formatProfitCompact(h.profitLoss, baseCurrency)}
+                </ProfitText>
+              </td>
+              <td className={cell}>
+                <ChangeRateBadge rate={h.profitRate} className="px-2 text-[13.5px]" />
+              </td>
+            </tr>
           ))}
-        </div>
-
-        {/* Body */}
-        <div>
-          {sorted.length === 0 ? (
-            <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-              보유 중인 코인이 없습니다.
-            </div>
-          ) : (
-            sorted.map((h, i) => {
-              const isPositive = h.profitLoss > 0;
-              const isNegative = h.profitLoss < 0;
-              return (
-                <div
-                  key={h.coinSymbol}
-                  className={cn(
-                    "grid items-center gap-2 px-3 py-3.5 transition-colors hover:bg-primary/[0.03] sm:min-w-[700px] sm:gap-0 sm:px-5 sm:py-[18px]",
-                    GRID_COLS,
-                    i !== sorted.length - 1 && "border-b border-border/30",
-                  )}
-                >
-                  {/* Coin info */}
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex min-w-0 flex-col leading-tight">
-                      <span className="text-[13px] font-semibold tracking-wide">{h.coinSymbol}</span>
-                      <span className="truncate text-[11px] text-muted-foreground">{h.coinName}</span>
-                      {/* 좁은 화면에서 접은 보유수량 칸을 이름 아래에 되살린다. */}
-                      <span className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground/80 sm:hidden">
-                        {formatQuantity(h.quantity)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Quantity */}
-                  <div className="hidden whitespace-nowrap text-right font-mono text-sm tabular-nums sm:block">
-                    {formatQuantity(h.quantity)}
-                  </div>
-
-                  {/* Avg buy price */}
-                  <div className="hidden whitespace-nowrap text-right font-mono text-sm tabular-nums text-muted-foreground sm:block">
-                    {formatPrice(h.avgBuyPrice, baseCurrency)}
-                  </div>
-
-                  {/* Current price */}
-                  <div className="hidden whitespace-nowrap text-right font-mono text-sm font-semibold tabular-nums sm:block">
-                    {formatPrice(h.currentPrice, baseCurrency)}
-                  </div>
-
-                  {/* Eval amount */}
-                  <div className="whitespace-nowrap text-right font-mono text-[13px] tabular-nums sm:text-sm">
-                    {formatCurrencyCompact(h.evalAmount, baseCurrency)}
-                    {/* 좁은 화면에서 접은 평가손익 칸을 평가금액 아래에 되살린다. */}
-                    <span className={cn(
-                      "mt-0.5 block text-[11px] font-semibold sm:hidden",
-                      isPositive && "text-positive",
-                      isNegative && "text-negative",
-                      !isPositive && !isNegative && "text-muted-foreground",
-                    )}>
-                      {isPositive ? "+" : ""}{formatCurrencyCompact(h.profitLoss, baseCurrency)}
-                    </span>
-                  </div>
-
-                  {/* Profit/Loss */}
-                  <div className={cn(
-                    "hidden whitespace-nowrap text-right font-mono text-sm font-semibold tabular-nums sm:block",
-                    isPositive && "text-positive",
-                    isNegative && "text-negative",
-                  )}>
-                    {isPositive ? "+" : ""}{formatCurrencyCompact(h.profitLoss, baseCurrency)}
-                  </div>
-
-                  {/* Profit rate */}
-                  <div className="flex justify-end">
-                    <span className={cn(
-                      "inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums sm:px-2 sm:text-xs",
-                      isPositive && "bg-positive/15 text-positive",
-                      isNegative && "bg-negative/20 text-negative",
-                      !isPositive && !isNegative && "text-muted-foreground",
-                    )}>
-                      {isPositive ? "+" : ""}{h.profitRate.toFixed(2)}%
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-    </div>
+        </tbody>
+      </table>
+    </section>
   );
 }

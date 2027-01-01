@@ -71,6 +71,7 @@ abstract class TickObserver {
   void onFrame();
 }
 
+/// 거래소 하나의 시세. 같은 심볼이 거래소마다 있으므로 한 객체에 두 거래소를 섞지 않는다.
 class TickerStore {
   final Map<String, RowNotifier> _rows = {};
   final Map<String, FlashNotifier> _flash = {};
@@ -82,7 +83,6 @@ class TickerStore {
   final List<TickObserver> _observers = [];
   bool _scheduled = false;
   int _frameId = 0;
-  bool _active = true;
   int _holdCount = 0;
   bool _orderDirty = false;
   bool _disposed = false;
@@ -108,50 +108,40 @@ class TickerStore {
   /// 자기 것만 뗀다. 옛 관찰자의 해제가 새 관찰자를 지우지 않는다.
   void removeRawObserver(TickObserver observer) => _observers.remove(observer);
 
-  /// 상세·전체화면 차트가 마켓을 덮는 동안 잡아 둔다. 마켓 페이지는 자기가 가려지면
-  /// `setActive(false)` 를 부르지만, 그 화면들도 같은 스토어에서 티커를 받으므로 멈추면 안 된다.
+  /// 시세를 보여 주는 화면이 하나라도 있는가. 없으면 틱을 받지 않는다 — `indexedStack` 은 숨은
+  /// 탭의 build 비용을 그대로 청구하므로 구독 해제만으로는 부족하다(계획서 §4.2.3).
+  bool get isLive => _holdCount > 0;
+
+  /// 화면이 보이는 동안 잡아 둔다. 코인 상세가 마켓을 덮는 것처럼 둘이 함께 잡기도 한다.
   void hold() => _holdCount++;
 
   void release() {
-    if (_holdCount > 0) _holdCount--;
-  }
-
-  /// 마켓 탭이 비활성이면 flush 를 멈춘다. `indexedStack` 은 숨은 탭의 build 비용을 그대로
-  /// 청구하므로 구독 해제만으로는 부족하다(계획서 §4.2.3).
-  /// 단, 잡고 있는 화면(상세·전체화면 차트)이 있으면 마켓이 가려져도 멈추지 않는다.
-  void setActive(bool active) {
-    if (_disposed) return;
-    if (!active && _holdCount > 0) return;
-    if (_active == active) return;
-    _active = active;
-    if (active) return;
+    if (_disposed || _holdCount == 0) return;
+    _holdCount--;
+    if (isLive) return;
     _pending.clear();
     // 잔여 플래시는 다음 프레임의 만료 스윕이 끈다. notifier 쓰기는 flush 안에서만 한다.
     if (_flashUntilMs.isNotEmpty) _schedule(rescheduling: false);
   }
 
-  /// 거래소 전환·스냅샷 재조회. 이전 거래소의 잔여 틱이 새 목록을 오염시키지 않게 한다
-  /// (사양서 §3.3.2-5).
-  ///
-  /// 옛 notifier 를 dispose 하지 않는다 — 아직 마운트된 행이 리스너를 떼는 중이다. 참조만
-  /// 끊으면 GC 가 가져간다.
-  void switchExchange(Iterable<ExchangeCoin> coins) {
-    _pending.clear();
-    _flashUntilMs.clear();
-    _rows.clear();
-    _flash.clear();
+  /// REST 스냅샷을 들인다. 이미 있는 심볼은 값만 바꾼다 — notifier 를 새로 만들면 보고 있던
+  /// 화면이 옛것을 붙든 채 멈춘다.
+  void seed(Iterable<ExchangeCoin> coins) {
     for (final coin in coins) {
-      _rows[coin.coinSymbol] = RowNotifier(
-        CoinRowState(coin.price, coin.changeRate, coin.volume),
-      );
+      final state = CoinRowState(coin.price, coin.changeRate, coin.volume);
+      final row = _rows[coin.coinSymbol];
+      if (row != null) {
+        row.value = state;
+        continue;
+      }
+      _rows[coin.coinSymbol] = RowNotifier(state);
       _flash[coin.coinSymbol] = FlashNotifier();
     }
-    _orderDirty = false;
   }
 
   /// STOMP 프레임마다 호출된다. 초당 수백 회. `setState` 를 절대 부르지 않는다.
   void ingest(List<Ticker> ticks) {
-    if (!_active || _disposed) return;
+    if (!isLive || _disposed) return;
     var accepted = false;
     for (final tick in ticks) {
       // 상장 목록 밖 심볼은 버린다(사양서 §3.3.2-2).
@@ -256,7 +246,11 @@ List<Ticker> decodeTickers(String body) {
   }
 }
 
-final tickerStoreProvider = Provider<TickerStore>((ref) {
+/// 거래소 id 별로 하나씩이다.
+final tickerStoreProvider = Provider.family<TickerStore, int>((
+  ref,
+  exchangeId,
+) {
   final store = TickerStore();
   ref.onDispose(store.dispose);
   return store;

@@ -36,6 +36,8 @@ final marketCoinsProvider = FutureProvider.family<List<CoinEntry>, int>((
   final coins = await ref.watch(exchangeCoinRepositoryProvider).getCoins(
     exchangeId,
   );
+  // 목록을 보여 주는 화면이 여럿이라 받은 자리에서 한 번만 들인다.
+  ref.read(tickerStoreProvider(exchangeId)).seed(coins);
   return [for (final coin in coins) CoinEntry(coin)];
 });
 
