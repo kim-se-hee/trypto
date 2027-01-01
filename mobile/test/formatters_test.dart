@@ -190,6 +190,22 @@ void main() {
     });
   });
 
+  // 입력이 퍼센트 값 그대로다.
+  group('formatProfitPercent', () {
+    const cases = <(double, String)>[
+      (8.42, '+8.42%'),
+      (-1.84, '−1.84%'),
+      (0, '0.00%'),
+      (-0.001, '0.00%'),
+    ];
+    for (final (input, expected) in cases) {
+      test(
+        '$input → $expected',
+        () => expect(formatProfitPercent(input), expected),
+      );
+    }
+  });
+
   group('formatProfit', () {
     const cases = <(double, String, String, String)>[
       (363053, 'KRW', '+363,053원', '+363,053'),
