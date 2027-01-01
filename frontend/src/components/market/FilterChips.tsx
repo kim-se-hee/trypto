@@ -15,16 +15,18 @@ const FILTERS: { key: FilterType; label: string }[] = [
 
 export function FilterChips({ selected, onSelect }: FilterChipsProps) {
   return (
-    <div className="flex gap-1.5">
+    <div className="flex gap-2">
       {FILTERS.map(({ key, label }) => (
         <button
           key={key}
+          type="button"
+          aria-pressed={selected === key}
           onClick={() => onSelect(key)}
           className={cn(
-            "rounded-full px-3 py-1 text-xs font-medium transition-all",
+            "pressable h-10 rounded-xl px-4 text-sm font-bold",
             selected === key
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-white border border-border text-muted-foreground hover:border-primary/30 hover:text-foreground",
+              ? "bg-accent text-accent-foreground ring-2 ring-link ring-inset"
+              : "bg-muted text-muted-foreground",
           )}
         >
           {label}
