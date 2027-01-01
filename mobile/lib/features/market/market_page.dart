@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/constants/exchanges.dart';
 import '../../core/format/formatters.dart';
@@ -19,6 +18,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
 import '../../core/widgets/parachute.dart';
+import '../../core/widgets/sort_label.dart';
 import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../../models/round.dart';
@@ -399,11 +399,14 @@ class _SortHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget cell(int flex, MarketSortKey key) => Expanded(
       flex: flex,
-      child: _SortLabel(
-        sortKey: key,
+      child: SortLabel(
+        label: key.label,
         isActive: view.sortKey == key,
         descending: view.descending,
         onTap: () => onSort(key),
+        alignment: key == MarketSortKey.name
+            ? Alignment.centerLeft
+            : Alignment.centerRight,
       ),
     );
 
@@ -417,64 +420,6 @@ class _SortHeader extends StatelessWidget {
           cell(CoinColumns.change, MarketSortKey.change),
           cell(CoinColumns.volume, MarketSortKey.volume),
         ],
-      ),
-    );
-  }
-}
-
-class _SortLabel extends StatelessWidget {
-  const _SortLabel({
-    required this.sortKey,
-    required this.isActive,
-    required this.descending,
-    required this.onTap,
-  });
-
-  final MarketSortKey sortKey;
-  final bool isActive;
-  final bool descending;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.tryptoColors;
-
-    return Semantics(
-      button: true,
-      selected: isActive,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Align(
-          alignment: sortKey == MarketSortKey.name
-              ? Alignment.centerLeft
-              : Alignment.centerRight,
-          // 화살표는 글자 밖에 띄워 제목과 아래 숫자의 끝을 맞춘다.
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Text(
-                sortKey.label,
-                maxLines: 1,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: isActive ? colors.foreground : colors.subtleForeground,
-                ),
-              ),
-              if (isActive)
-                Positioned(
-                  right: -11,
-                  top: 0,
-                  bottom: 0,
-                  child: Icon(
-                    descending ? LucideIcons.arrowDown : LucideIcons.arrowUp,
-                    size: 10,
-                    color: colors.link,
-                  ),
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }

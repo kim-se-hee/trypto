@@ -4,50 +4,36 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 import '../theme/trypto_colors.dart';
-
-enum _Tone { violet, yellow, teal, blue, pink }
-
-const Map<String, _Tone> _knownTones = {
-  'BTC': _Tone.yellow,
-  'ETH': _Tone.violet,
-  'XRP': _Tone.teal,
-  'SOL': _Tone.pink,
-  'USDT': _Tone.teal,
-};
-
-const List<_Tone> _letterTones = [
-  _Tone.violet,
-  _Tone.yellow,
-  _Tone.teal,
-  _Tone.blue,
-];
-
-/// 웹 `CoinIcon.tsx` 와 같은 식이어야 같은 코인이 웹과 앱에서 같은 색으로 보인다.
-_Tone _toneOf(String symbol) =>
-    _knownTones[symbol] ??
-    _letterTones[symbol.codeUnits.fold(0, (sum, code) => sum + code) %
-        _letterTones.length];
+import 'coin_tone.dart';
 
 /// 코인 앞에 붙는 동그란 표시. 널리 알려진 코인은 기호로, 나머지는 첫 글자로 그린다.
 class CoinIcon extends StatelessWidget {
-  const CoinIcon({super.key, required this.symbol, this.size = 30});
+  const CoinIcon({
+    super.key,
+    required this.symbol,
+    this.size = 30,
+    this.tone,
+  });
 
   final String symbol;
   final double size;
 
+  /// 코인의 색 대신 쓸 색. 옆에 놓인 조각과 색을 맞출 때 준다.
+  final CoinTone? tone;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.tryptoColors;
-    final (background, foreground, edge) = switch (_toneOf(symbol)) {
-      _Tone.violet => (colors.brand, colors.onBrand, colors.brandEdge),
-      _Tone.yellow => (
+    final (background, foreground, edge) = switch (tone ?? coinToneOf(symbol)) {
+      CoinTone.violet => (colors.brand, colors.onBrand, colors.brandEdge),
+      CoinTone.yellow => (
         colors.highlight,
         colors.onHighlight,
         colors.highlightEdge,
       ),
-      _Tone.teal => (colors.primary, colors.onPrimary, colors.primaryEdge),
-      _Tone.blue => (colors.coinBlue, colors.onCoinBlue, colors.coinBlueEdge),
-      _Tone.pink => (colors.coinPink, colors.onCoinPink, colors.coinPinkEdge),
+      CoinTone.teal => (colors.primary, colors.onPrimary, colors.primaryEdge),
+      CoinTone.blue => (colors.coinBlue, colors.onCoinBlue, colors.coinBlueEdge),
+      CoinTone.pink => (colors.coinPink, colors.onCoinPink, colors.coinPinkEdge),
     };
     final hasGlyph = _GlyphPainter.symbols.contains(symbol);
 
