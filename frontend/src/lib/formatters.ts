@@ -136,6 +136,23 @@ export function withSign(value: number, text: string): string {
   return text;
 }
 
+// ── 손익 포맷 ────────────────────────────────────────────
+
+/** 화면에 적히는 자리까지 반올림한 값. 0원으로 적히는 손익에 부호나 색이 붙지 않게 먼저 다듬는다. */
+export function roundToDisplay(value: number, baseCurrency: string): number {
+  return Number(value.toFixed(baseCurrency === "USDT" ? 2 : 0));
+}
+
+/** 손익 금액. 부호를 함께 적는다. +363,053원 · −$5.20 */
+export function formatProfit(value: number, baseCurrency: string): string {
+  return withSign(roundToDisplay(value, baseCurrency), formatCurrency(Math.abs(value), baseCurrency));
+}
+
+/** 손익 금액에서 원 단위를 뺀 것. 표의 칸에 쓴다. */
+export function formatProfitCompact(value: number, baseCurrency: string): string {
+  return withSign(roundToDisplay(value, baseCurrency), formatCurrencyCompact(Math.abs(value), baseCurrency));
+}
+
 // ── 소액 필터 기준값 ──────────────────────────────────────
 
 export const SMALL_AMOUNT_THRESHOLD: Record<string, number> = {
