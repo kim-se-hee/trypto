@@ -12,6 +12,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../core/widgets/no_round_notice.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../models/round.dart';
@@ -159,7 +160,7 @@ class _PortfolioPageState extends ConsumerState<PortfolioPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('투자내역'),
-        actions: const [MypageButton()],
+        actions: const [ThemeToggle(), MypageButton()],
       ),
       body: Column(
         children: [
@@ -173,6 +174,7 @@ class _PortfolioPageState extends ConsumerState<PortfolioPage> {
             child: Column(
               children: [
                 ExchangeSegment<String>(
+                  tone: SegmentTone.brand,
                   items: [
                     for (final tab in tabs) SegmentItem(tab.key, tab.name),
                   ],
@@ -514,7 +516,7 @@ class _SortSheet extends StatelessWidget {
                   ? Icon(
                       descending ? LucideIcons.arrowDown : LucideIcons.arrowUp,
                       size: 16,
-                      color: theme.colorScheme.primary,
+                      color: context.tryptoColors.link,
                     )
                   : null,
               onTap: () => Navigator.of(context).pop(key),

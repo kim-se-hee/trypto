@@ -1,45 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'edge_border.dart';
 import 'trypto_colors.dart';
 
-/// 웹 색 토큰(`frontend/src/index.css:54-90`)의 단일 출처 (§8.1.3).
-abstract final class TryptoPalette {
-  static const background = Color(0xFFF8F5EE);
-  static const foreground = Color(0xFF1A1A2E);
-  static const card = Color(0xFFFFFFFF);
-  static const primary = Color(0xFF0DA6AC);
-  static const primaryForeground = Color(0xFFFFFFFF);
-
-  /// `--secondary` · `--muted` · `--accent` · `--input` 네 토큰의 값이 같다.
-  static const secondary = Color(0xFFF0EEEB);
-  static const mutedForeground = Color(0xFF7C7C8A);
-  static const destructive = Color(0xFFE85D75);
-  static const border = Color(0xFFE8E6E1);
-}
-
-/// 폰트 파일은 저장소에 없다. `assets/fonts/README.md` 의 목록대로 파일을 넣고 pubspec 의
-/// `fonts:` 선언을 해제하기 전까지 아래 패밀리는 시스템 폰트로 폴백된다.
 abstract final class TryptoFonts {
   static const sans = 'Pretendard';
-  static const display = 'NotoSansKR';
-  static const mono = 'RobotoMono';
+
+  /// 제목과 큰 버튼에 쓰는 둥근 글꼴. 로고와 슬로건에는 쓰지 않는다(글꼴 이용 조건).
+  static const display = 'TmoneyRoundWind';
 }
 
-/// §8.3.1 — 기준값 `--radius: 10px`.
 abstract final class TryptoRadius {
   static const xs = 2.0;
-  static const base = 4.0;
-  static const sm = 6.0;
+  static const base = 6.0;
+  static const sm = 10.0;
 
-  /// 버튼·입력의 기본 반경.
-  static const md = 8.0;
-  static const lg = 10.0;
+  /// 버튼의 기본 반경.
+  static const md = 15.0;
 
-  /// 카드·테이블 컨테이너의 기본 반경.
-  static const xl = 14.0;
+  /// 입력칸.
+  static const lg = 17.0;
 
-  /// 바텀시트 상단.
-  static const xxl = 18.0;
+  /// 카드.
+  static const xl = 24.0;
+
+  /// 창과 바텀시트 상단.
+  static const xxl = 26.0;
 }
 
 /// §8.3.2 — Tailwind 4px 단위 스케일.
@@ -55,28 +42,6 @@ abstract final class TryptoSpacing {
   static const screen = 16.0;
 }
 
-/// §8.3.3 — `shadow-card` 의 1px 링은 그림자가 아니라 테두리이므로 여기엔 블러 성분만 담는다.
-abstract final class TryptoShadows {
-  static const xs = [
-    BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
-  ];
-  static const sm = [
-    BoxShadow(color: Color(0x1A000000), blurRadius: 3, offset: Offset(0, 1)),
-    BoxShadow(
-      color: Color(0x1A000000),
-      blurRadius: 2,
-      offset: Offset(0, 1),
-      spreadRadius: -1,
-    ),
-  ];
-  static const cardHover = [
-    BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2)),
-  ];
-  static const cardActive = [
-    BoxShadow(color: Color(0x0F000000), blurRadius: 12, offset: Offset(0, 4)),
-  ];
-}
-
 /// §8.4 — 웹 애니메이션 상수.
 abstract final class TryptoMotion {
   static const enterCurve = Cubic(0.22, 1.0, 0.36, 1.0);
@@ -90,19 +55,20 @@ abstract final class TryptoMotion {
   static const priceFlash = Duration(milliseconds: 100);
 }
 
-/// 웹 body 의 `font-feature-settings: "cv02","cv03","cv04","cv11"` 재현 (§8.2.2).
+/// 숫자는 어디서나 자릿수를 맞춘다. 본문 글꼴 하나로 글자와 숫자를 함께 쓴다.
 const _sansFeatures = [
   FontFeature('cv02'),
   FontFeature('cv03'),
   FontFeature('cv04'),
   FontFeature('cv11'),
+  FontFeature.tabularFigures(),
 ];
 
 TextStyle _sans(
   double size,
   double height,
   FontWeight weight, {
-  double tracking = -0.01,
+  double tracking = -0.005,
 }) {
   return TextStyle(
     fontFamily: TryptoFonts.sans,
@@ -114,26 +80,23 @@ TextStyle _sans(
   );
 }
 
-/// 7개 페이지 h1 — `font-display text-3xl tracking-tight` (§8.6.3).
-const _displayHeadline = TextStyle(
+TextStyle _display(double size, double height) => TextStyle(
   fontFamily: TryptoFonts.display,
-  fontSize: 30,
-  height: 1.2,
+  fontSize: size,
+  height: height,
   fontWeight: FontWeight.w800,
-  letterSpacing: -0.75,
-  color: TryptoPalette.foreground,
+  letterSpacing: size * -0.02,
 );
 
-/// §8.6.3 의 매핑표 그대로.
 final _textTheme = TextTheme(
-  displaySmall: _sans(36, 1.1111, FontWeight.w700),
-  headlineMedium: _displayHeadline,
-  headlineSmall: _sans(24, 1.3333, FontWeight.w700),
-  titleLarge: _sans(18, 1.5556, FontWeight.w600),
-  titleMedium: _sans(16, 1.5, FontWeight.w600),
+  displaySmall: _display(34, 1.2),
+  headlineMedium: _display(28, 1.2),
+  headlineSmall: _display(23, 1.35),
+  titleLarge: _display(19, 1.4),
+  titleMedium: _sans(16, 1.5, FontWeight.w700),
   bodyLarge: _sans(16, 1.5, FontWeight.w400),
-  bodyMedium: _sans(14, 1.4286, FontWeight.w400),
-  labelLarge: _sans(14, 1.4286, FontWeight.w500),
+  bodyMedium: _sans(14, 1.45, FontWeight.w400),
+  labelLarge: _sans(14, 1.45, FontWeight.w600),
   bodySmall: _sans(13, 1.4, FontWeight.w600),
   labelMedium: _sans(12, 1.3333, FontWeight.w500),
   labelSmall: _sans(11, 1.36, FontWeight.w400),
@@ -141,116 +104,450 @@ final _textTheme = TextTheme(
 
 /// TextTheme 슬롯에 없는 커스텀 스타일.
 abstract final class TryptoText {
-  /// `text-[10px]` — 초소형 배지.
+  /// 초소형 배지.
   static const micro = TextStyle(
     fontFamily: TryptoFonts.sans,
     fontSize: 10,
     height: 1.4,
     fontWeight: FontWeight.w500,
-    letterSpacing: -0.10,
+    letterSpacing: -0.05,
     fontFeatures: _sansFeatures,
   );
 
-  /// 코인 심볼 — `text-[13px] tracking-wide` (§8.2.6).
+  /// 코인 심볼.
   static const symbol = TextStyle(
     fontFamily: TryptoFonts.sans,
     fontSize: 13,
     height: 1.4,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.325,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
     fontFeatures: _sansFeatures,
   );
 
-  /// 모든 수치 표시. 웹은 `font-mono` + `tabular-nums` 를 항상 함께 쓴다 (§8.2.1).
+  /// 모든 수치 표시.
   static TextStyle numeric({
     double size = 14,
     FontWeight weight = FontWeight.w600,
     Color? color,
   }) {
     return TextStyle(
-      fontFamily: TryptoFonts.mono,
+      fontFamily: TryptoFonts.sans,
       fontSize: size,
       fontWeight: weight,
       color: color,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: _sansFeatures,
       letterSpacing: 0,
     );
   }
 }
 
-const _label14 = TextStyle(
-  fontFamily: TryptoFonts.sans,
-  fontSize: 14,
-  height: 1.4286,
-  fontWeight: FontWeight.w500,
-  letterSpacing: -0.14,
-  fontFeatures: _sansFeatures,
-);
+/// 꺼진 버튼의 진하기.
+const _disabledOpacity = 0.42;
 
-/// §8.6.1 — light 전용. 다크 토큰은 웹에 존재하지 않는다 (R13).
-const _scheme = ColorScheme(
-  brightness: Brightness.light,
-  primary: TryptoPalette.primary,
-  onPrimary: TryptoPalette.primaryForeground,
-  secondary: TryptoPalette.secondary,
-  onSecondary: TryptoPalette.foreground,
-  error: TryptoPalette.destructive,
-  onError: Color(0xFFFFFFFF),
-  surface: TryptoPalette.card,
-  onSurface: TryptoPalette.foreground,
-  surfaceContainerLowest: TryptoPalette.card,
-  surfaceContainerLow: TryptoPalette.background,
-  surfaceContainer: TryptoPalette.secondary,
-  surfaceContainerHigh: TryptoPalette.secondary,
-  surfaceContainerHighest: TryptoPalette.secondary,
-  onSurfaceVariant: TryptoPalette.mutedForeground,
-  outline: TryptoPalette.border,
-  outlineVariant: TryptoPalette.border,
-);
+/// 누르면 두께가 줄어 눌린 것처럼 보인다.
+const _edgeWidth = 4.0;
+const _pressedEdgeWidth = 2.0;
 
-/// 웹 Button 변형 중 M3 기본 슬롯에 대응이 없는 것들 (§8.6.4).
+/// 버튼 변형. 기본(청록)과 외곽선은 테마가 입히고, 나머지는 여기서 골라 `style` 에 준다.
 abstract final class TryptoButtons {
-  static ButtonStyle get secondary => FilledButton.styleFrom(
-    backgroundColor: TryptoPalette.secondary,
-    foregroundColor: TryptoPalette.foreground,
-    disabledBackgroundColor: TryptoPalette.secondary.withValues(alpha: 0.5),
-    disabledForegroundColor: TryptoPalette.foreground.withValues(alpha: 0.5),
-  ).merge(_buttonBase);
+  static ButtonStyle secondary(BuildContext context) {
+    final colors = context.tryptoColors;
+    return _flat(
+      background: colors.primarySoft,
+      foreground: colors.onPrimarySoft,
+    );
+  }
 
-  static ButtonStyle get destructive => FilledButton.styleFrom(
-    backgroundColor: TryptoPalette.destructive,
-    foregroundColor: const Color(0xFFFFFFFF),
-    disabledBackgroundColor: TryptoPalette.destructive.withValues(alpha: 0.5),
-    disabledForegroundColor: const Color(0x80FFFFFF),
-  ).merge(_buttonBase);
+  static ButtonStyle destructive(BuildContext context) {
+    final colors = context.tryptoColors;
+    return _raised(
+      background: colors.destructive,
+      foreground: colors.onDestructive,
+      edge: colors.destructiveEdge,
+    );
+  }
 
-  static ButtonStyle get link => TextButton.styleFrom(
-    foregroundColor: TryptoPalette.primary,
+  static ButtonStyle link(BuildContext context) => TextButton.styleFrom(
+    foregroundColor: context.tryptoColors.link,
     minimumSize: const Size(0, 36),
     padding: const EdgeInsets.symmetric(horizontal: 8),
-    textStyle: _label14,
+    textStyle: _sans(14, 1.45, FontWeight.w700),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
 
-  static final _buttonBase = FilledButton.styleFrom(
-    elevation: 0,
-    minimumSize: const Size(0, 36),
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    iconSize: 16,
-    textStyle: _label14,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
+  /// 아래쪽 두께가 있는 버튼.
+  static ButtonStyle _raised({
+    required Color background,
+    required Color foreground,
+    required Color edge,
+    BorderSide side = BorderSide.none,
+  }) {
+    return FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      disabledBackgroundColor: background.withValues(alpha: _disabledOpacity),
+      disabledForegroundColor: foreground.withValues(alpha: _disabledOpacity),
+      elevation: 0,
+      minimumSize: const Size(0, 46),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 3),
+      iconSize: 16,
+      textStyle: _display(16, 1.25),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ).copyWith(
+      shape: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        return EdgeBorder(
+          radius: TryptoRadius.md,
+          edgeColor: disabled ? edge.withValues(alpha: _disabledOpacity) : edge,
+          edgeWidth: states.contains(WidgetState.pressed)
+              ? _pressedEdgeWidth
+              : _edgeWidth,
+          side: side,
+        );
+      }),
+    );
+  }
+
+  static ButtonStyle _flat({
+    required Color background,
+    required Color foreground,
+  }) {
+    return FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      disabledBackgroundColor: background.withValues(alpha: _disabledOpacity),
+      disabledForegroundColor: foreground.withValues(alpha: _disabledOpacity),
+      elevation: 0,
+      minimumSize: const Size(0, 42),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      iconSize: 16,
+      textStyle: _sans(14, 1.45, FontWeight.w700),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+}
+
+ColorScheme _schemeOf(TryptoColors colors) => ColorScheme(
+  brightness: colors.brightness,
+  primary: colors.primary,
+  onPrimary: colors.onPrimary,
+  secondary: colors.muted,
+  onSecondary: colors.foreground,
+  error: colors.negative,
+  onError: colors.card,
+  surface: colors.card,
+  onSurface: colors.foreground,
+  surfaceContainerLowest: colors.card,
+  surfaceContainerLow: colors.background,
+  surfaceContainer: colors.muted,
+  surfaceContainerHigh: colors.muted,
+  surfaceContainerHighest: colors.muted,
+  onSurfaceVariant: colors.mutedForeground,
+  outline: colors.border,
+  outlineVariant: colors.border,
+);
+
+/// 모든 화면 뒤에 번지는 바탕을 깐다. 화면마다 깔지 않고 화면 전환 단계에서 한 번에 입힌다 —
+/// Scaffold 를 투명하게 두고 바탕을 앱 맨 뒤에 하나만 깔면, 화면이 넘어갈 때 이전 화면이 비친다.
+class _PageBackgroundTransitionsBuilder extends PageTransitionsBuilder {
+  const _PageBackgroundTransitionsBuilder(this.background, this.inner);
+
+  final Gradient background;
+  final PageTransitionsBuilder inner;
+
+  @override
+  Duration get transitionDuration => inner.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => inner.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      inner.delegatedTransition;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return inner.buildTransitions<T>(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      DecoratedBox(
+        decoration: BoxDecoration(gradient: background),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 상태 표시줄 글자가 바탕과 반대 밝기가 되게 한다. 앱바가 투명해서 플러터가 알아서 정하지 못한다.
+SystemUiOverlayStyle systemBarsOf(Brightness brightness) =>
+    (brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark)
+        .copyWith(statusBarColor: Colors.transparent);
+
+ThemeData buildTryptoTheme([Brightness brightness = Brightness.light]) {
+  final colors = brightness == Brightness.dark
+      ? TryptoColors.dark
+      : TryptoColors.light;
+
+  OutlineInputBorder inputBorder(Color color) => OutlineInputBorder(
+    borderRadius: const BorderRadius.all(Radius.circular(TryptoRadius.lg)),
+    borderSide: BorderSide(color: color),
+  );
+
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: _schemeOf(colors),
+    fontFamily: TryptoFonts.sans,
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: colors.background,
+    focusColor: colors.accent,
+    highlightColor: colors.link.withValues(alpha: 0.04),
+    splashColor: colors.link.withValues(alpha: 0.06),
+    extensions: [colors],
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final entry in const PageTransitionsTheme().builders.entries)
+          entry.key: _PageBackgroundTransitionsBuilder(
+            colors.page,
+            entry.value,
+          ),
+      },
     ),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    iconTheme: IconThemeData(size: 16, color: colors.mutedForeground),
+    appBarTheme: AppBarThemeData(
+      toolbarHeight: 56,
+      backgroundColor: Colors.transparent,
+      foregroundColor: colors.foreground,
+      surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: systemBarsOf(brightness),
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleSpacing: TryptoSpacing.screen,
+      actionsPadding: const EdgeInsets.only(right: 14),
+      titleTextStyle: _display(20, 1.3).copyWith(color: colors.foreground),
+      iconTheme: IconThemeData(size: 22, color: colors.link),
+      actionsIconTheme: IconThemeData(size: 20, color: colors.mutedForeground),
+    ),
+    cardTheme: CardThemeData(
+      color: colors.card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: EdgeBorder(
+        radius: TryptoRadius.xl,
+        edgeColor: colors.cardEdge,
+        edgeWidth: 3,
+        side: BorderSide(color: colors.border),
+      ),
+    ),
+    dividerTheme: DividerThemeData(
+      color: colors.divider,
+      thickness: 1,
+      space: 1,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: TryptoButtons._raised(
+        background: colors.primary,
+        foreground: colors.onPrimary,
+        edge: colors.primaryEdge,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: TryptoButtons._raised(
+        background: colors.card,
+        foreground: colors.link,
+        edge: colors.cardEdge,
+        side: BorderSide(color: colors.outlineBorder, width: 2),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: colors.mutedForeground,
+        disabledForegroundColor: colors.mutedForeground.withValues(
+          alpha: _disabledOpacity,
+        ),
+        backgroundColor: Colors.transparent,
+        minimumSize: const Size(0, 42),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        iconSize: 16,
+        textStyle: _sans(15, 1.4, FontWeight.w700),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
+        ),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: colors.muted,
+      isDense: true,
+      constraints: const BoxConstraints(minHeight: 46),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      hintStyle: _sans(
+        15,
+        1.5,
+        FontWeight.w400,
+      ).copyWith(color: colors.subtleForeground),
+      enabledBorder: inputBorder(colors.input),
+      focusedBorder: inputBorder(colors.link),
+      errorBorder: inputBorder(colors.negative),
+      focusedErrorBorder: inputBorder(colors.negative),
+      disabledBorder: inputBorder(colors.input.withValues(alpha: 0.5)),
+    ),
+    tabBarTheme: TabBarThemeData(
+      indicatorSize: TabBarIndicatorSize.tab,
+      indicator: UnderlineTabIndicator(
+        borderSide: BorderSide(color: colors.link, width: 2),
+      ),
+      labelColor: colors.link,
+      unselectedLabelColor: colors.mutedForeground,
+      labelStyle: _sans(15, 1.4, FontWeight.w700),
+      unselectedLabelStyle: _sans(15, 1.4, FontWeight.w600),
+      dividerColor: colors.divider,
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.popover,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: colors.popover,
+      modalBarrierColor: colors.overlay,
+      elevation: 0,
+      modalElevation: 0,
+      showDragHandle: true,
+      dragHandleColor: colors.outlineBorder,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(TryptoRadius.xxl),
+        ),
+        side: BorderSide(color: colors.popoverBorder),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.popover,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      barrierColor: colors.overlay,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: TryptoSpacing.screen,
+        vertical: TryptoSpacing.xxl,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(TryptoRadius.xxl)),
+        side: BorderSide(color: colors.popoverBorder),
+      ),
+      titleTextStyle: _sans(
+        20,
+        1.35,
+        FontWeight.w700,
+        tracking: -0.02,
+      ).copyWith(color: colors.foreground),
+      contentTextStyle: _sans(
+        15,
+        1.6,
+        FontWeight.w500,
+      ).copyWith(color: colors.mutedForeground),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: colors.foreground,
+      actionTextColor: colors.card,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(TryptoSpacing.screen),
+      contentTextStyle: _sans(
+        14,
+        1.45,
+        FontWeight.w600,
+      ).copyWith(color: colors.card),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
+      ),
+    ),
+    sliderTheme: SliderThemeData(
+      trackHeight: 8,
+      activeTrackColor: colors.primary,
+      inactiveTrackColor: colors.input,
+      thumbColor: Colors.white,
+      overlayColor: colors.primary.withValues(alpha: 0.14),
+      thumbShape: _RingThumbShape(colors.primary),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      trackShape: const RoundedRectSliderTrackShape(),
+      showValueIndicator: ShowValueIndicator.never,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.primary
+            : colors.switchOff,
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackOutlineWidth: const WidgetStatePropertyAll(0),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: colors.muted,
+      selectedColor: colors.accent,
+      side: BorderSide(color: colors.border),
+      labelStyle: _sans(
+        13,
+        1.3333,
+        FontWeight.w600,
+      ).copyWith(color: colors.foreground),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      showCheckmark: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: colors.primary,
+      linearTrackColor: colors.muted,
+      circularTrackColor: Colors.transparent,
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(6),
+      radius: const Radius.circular(3),
+      thumbColor: WidgetStatePropertyAll(colors.scrollbarThumb),
+      thumbVisibility: const WidgetStatePropertyAll(false),
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: colors.link,
+      selectionColor: colors.link.withValues(alpha: 0.2),
+      selectionHandleColor: colors.link,
+    ),
+  );
+
+  // ThemeData(fontFamily:) 는 TextTheme 전 슬롯의 패밀리를 덮어쓴다. 제목 글꼴을 지키려면
+  // textTheme 은 생성자 밖에서 얹어야 한다.
+  return base.copyWith(
+    textTheme: base.textTheme
+        .merge(_textTheme)
+        .apply(bodyColor: colors.foreground, displayColor: colors.foreground),
   );
 }
 
-/// 웹 Slider 의 썸은 흰 원 + 1px primary 링이다 (§8.6.4). M3 기본 핸들에는 링이 없다.
+/// 슬라이더 손잡이. 흰 원에 청록 테두리를 두른다.
 class _RingThumbShape extends SliderComponentShape {
-  const _RingThumbShape();
+  const _RingThumbShape(this.ring);
+
+  final Color ring;
 
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(16, 16);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(20, 20);
 
   @override
   void paint(
@@ -268,282 +565,14 @@ class _RingThumbShape extends SliderComponentShape {
     required Size sizeWithOverflow,
   }) {
     final canvas = context.canvas;
-    canvas.drawCircle(center, 8, Paint()..color = TryptoPalette.card);
+    canvas.drawCircle(center, 10, Paint()..color = Colors.white);
     canvas.drawCircle(
       center,
-      7.5,
+      9,
       Paint()
-        ..color = TryptoPalette.primary
+        ..color = ring
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+        ..strokeWidth = 2,
     );
   }
-}
-
-ThemeData buildTryptoTheme() {
-  final base = ThemeData(
-    useMaterial3: true,
-    colorScheme: _scheme,
-    fontFamily: TryptoFonts.sans,
-    scaffoldBackgroundColor: TryptoPalette.background,
-    canvasColor: TryptoPalette.background,
-    focusColor: TryptoPalette.primary,
-    highlightColor: TryptoPalette.primary.withValues(alpha: 0.03),
-    splashColor: TryptoPalette.primary.withValues(alpha: 0.04),
-    extensions: const [TryptoColors.light],
-    iconTheme: const IconThemeData(
-      size: 16,
-      color: TryptoPalette.mutedForeground,
-    ),
-    appBarTheme: const AppBarThemeData(
-      toolbarHeight: 56,
-      backgroundColor: TryptoPalette.background,
-      foregroundColor: TryptoPalette.foreground,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      centerTitle: false,
-      titleSpacing: TryptoSpacing.screen,
-      titleTextStyle: TextStyle(
-        fontFamily: TryptoFonts.sans,
-        fontSize: 18,
-        height: 1.5556,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.18,
-        color: TryptoPalette.foreground,
-      ),
-      iconTheme: IconThemeData(size: 20, color: TryptoPalette.foreground),
-      shape: Border(bottom: BorderSide(color: TryptoPalette.border)),
-    ),
-    cardTheme: const CardThemeData(
-      color: TryptoPalette.card,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.xl)),
-        side: BorderSide(color: TryptoPalette.border),
-      ),
-    ),
-    dividerTheme: const DividerThemeData(
-      color: TryptoPalette.border,
-      thickness: 1,
-      space: 1,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: TryptoPalette.primary,
-        foregroundColor: TryptoPalette.primaryForeground,
-        disabledBackgroundColor: TryptoPalette.primary.withValues(alpha: 0.5),
-        disabledForegroundColor: const Color(0x80FFFFFF),
-      ).merge(TryptoButtons._buttonBase),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: TryptoPalette.background,
-        foregroundColor: TryptoPalette.foreground,
-        disabledForegroundColor: TryptoPalette.foreground.withValues(
-          alpha: 0.5,
-        ),
-        side: const BorderSide(color: TryptoPalette.border),
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        iconSize: 16,
-        textStyle: _label14,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: TryptoPalette.foreground,
-        disabledForegroundColor: TryptoPalette.foreground.withValues(
-          alpha: 0.5,
-        ),
-        backgroundColor: Colors.transparent,
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        iconSize: 16,
-        textStyle: _label14,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    ),
-    inputDecorationTheme: InputDecorationThemeData(
-      filled: false,
-      isDense: true,
-      constraints: const BoxConstraints(minHeight: 36),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      hintStyle: _sans(
-        16,
-        1.5,
-        FontWeight.w400,
-      ).copyWith(color: TryptoPalette.mutedForeground),
-      enabledBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        borderSide: BorderSide(color: TryptoPalette.secondary),
-      ),
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        borderSide: BorderSide(color: TryptoPalette.primary),
-      ),
-      errorBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        borderSide: BorderSide(color: TryptoPalette.destructive),
-      ),
-      focusedErrorBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        borderSide: BorderSide(color: TryptoPalette.destructive),
-      ),
-      disabledBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(TryptoRadius.md)),
-        borderSide: BorderSide(
-          color: TryptoPalette.secondary.withValues(alpha: 0.5),
-        ),
-      ),
-    ),
-    tabBarTheme: TabBarThemeData(
-      indicatorSize: TabBarIndicatorSize.tab,
-      indicator: const UnderlineTabIndicator(
-        borderSide: BorderSide(color: TryptoPalette.foreground, width: 2),
-      ),
-      labelColor: TryptoPalette.foreground,
-      unselectedLabelColor: TryptoPalette.foreground.withValues(alpha: 0.6),
-      labelStyle: _label14,
-      unselectedLabelStyle: _label14,
-      dividerColor: TryptoPalette.border,
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-    ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: TryptoPalette.card,
-      surfaceTintColor: Colors.transparent,
-      modalBackgroundColor: TryptoPalette.card,
-      elevation: 0,
-      modalElevation: 0,
-      showDragHandle: true,
-      dragHandleColor: TryptoPalette.border,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TryptoRadius.xxl),
-        ),
-      ),
-    ),
-    dialogTheme: DialogThemeData(
-      backgroundColor: TryptoPalette.card,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      barrierColor: const Color(0x80000000),
-      insetPadding: const EdgeInsets.symmetric(
-        horizontal: TryptoSpacing.screen,
-        vertical: TryptoSpacing.xxl,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.lg)),
-        side: BorderSide(color: TryptoPalette.border),
-      ),
-      titleTextStyle: _sans(18, 1.5556, FontWeight.w600).copyWith(
-        color: TryptoPalette.foreground,
-      ),
-      contentTextStyle: _sans(14, 1.4286, FontWeight.w400).copyWith(
-        color: TryptoPalette.mutedForeground,
-      ),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: TryptoPalette.foreground,
-      actionTextColor: TryptoPalette.card,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(TryptoSpacing.screen),
-      contentTextStyle: _sans(
-        14,
-        1.4286,
-        FontWeight.w400,
-      ).copyWith(color: TryptoPalette.card),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(TryptoRadius.md)),
-      ),
-    ),
-    sliderTheme: SliderThemeData(
-      trackHeight: 6,
-      activeTrackColor: TryptoPalette.primary,
-      inactiveTrackColor: TryptoPalette.secondary,
-      thumbColor: TryptoPalette.card,
-      overlayColor: TryptoPalette.primary.withValues(alpha: 0.1),
-      thumbShape: const _RingThumbShape(),
-      overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-      trackShape: const RoundedRectSliderTrackShape(),
-      showValueIndicator: ShowValueIndicator.never,
-    ),
-    switchTheme: SwitchThemeData(
-      thumbColor: const WidgetStatePropertyAll(TryptoPalette.background),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? TryptoPalette.primary
-            : TryptoPalette.secondary,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-      trackOutlineWidth: const WidgetStatePropertyAll(0),
-    ),
-    chipTheme: ChipThemeData(
-      backgroundColor: TryptoPalette.secondary,
-      selectedColor: TryptoPalette.primary.withValues(alpha: 0.18),
-      side: const BorderSide(color: TryptoPalette.border),
-      labelStyle: _sans(12, 1.3333, FontWeight.w500),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: TryptoPalette.card,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      height: 64,
-      indicatorColor: TryptoPalette.primary.withValues(alpha: 0.1),
-      indicatorShape: const StadiumBorder(),
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      labelTextStyle: WidgetStatePropertyAll(_sans(11, 1.36, FontWeight.w500)),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          size: 20,
-          color: states.contains(WidgetState.selected)
-              ? TryptoPalette.primary
-              : TryptoPalette.mutedForeground,
-        ),
-      ),
-    ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: TryptoPalette.primary,
-      linearTrackColor: TryptoPalette.secondary,
-      circularTrackColor: Colors.transparent,
-    ),
-    scrollbarTheme: const ScrollbarThemeData(
-      thickness: WidgetStatePropertyAll(6),
-      radius: Radius.circular(3),
-      thumbColor: WidgetStatePropertyAll(Color(0xFFD5D3CE)),
-      thumbVisibility: WidgetStatePropertyAll(false),
-    ),
-    textSelectionTheme: TextSelectionThemeData(
-      cursorColor: TryptoPalette.primary,
-      selectionColor: TryptoPalette.primary.withValues(alpha: 0.2),
-      selectionHandleColor: TryptoPalette.primary,
-    ),
-  );
-
-  // ThemeData(fontFamily:) 는 TextTheme 전 슬롯의 패밀리를 덮어쓴다. 제목용 NotoSansKR 을
-  // 지키려면 textTheme 은 생성자 밖에서 얹어야 한다.
-  return base.copyWith(
-    textTheme: base.textTheme
-        .merge(_textTheme)
-        .apply(
-          bodyColor: TryptoPalette.foreground,
-          displayColor: TryptoPalette.foreground,
-        )
-        .copyWith(headlineMedium: _displayHeadline),
-  );
 }

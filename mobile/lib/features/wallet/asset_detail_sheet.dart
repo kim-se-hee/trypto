@@ -211,7 +211,7 @@ class AssetDetailSheet extends StatelessWidget {
               Text('입출금 내역', style: theme.textTheme.titleMedium),
               const Spacer(),
               TextButton(
-                style: TryptoButtons.link,
+                style: TryptoButtons.link(context),
                 onPressed: () => _openHistory(context),
                 child: const Text('전체 보기'),
               ),

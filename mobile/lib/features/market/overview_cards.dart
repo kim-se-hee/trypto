@@ -81,9 +81,9 @@ class _OverviewCard extends StatelessWidget {
       width: 156,
       padding: const EdgeInsets.all(TryptoSpacing.md),
       decoration: BoxDecoration(
-        color: TryptoPalette.card,
+        color: context.tryptoColors.card,
         borderRadius: BorderRadius.circular(TryptoRadius.xl),
-        border: Border.all(color: TryptoPalette.border),
+        border: Border.all(color: context.tryptoColors.border),
       ),
       child: notifier == null
           ? _CardBody(

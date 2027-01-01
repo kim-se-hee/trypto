@@ -95,7 +95,7 @@ class _RegretAssetChartState extends State<RegretAssetChart> {
                 drawVerticalLine: false,
                 horizontalInterval: (range.max - range.min) / 4,
                 getDrawingHorizontalLine: (value) =>
-                    const FlLine(color: TryptoPalette.border, strokeWidth: 1),
+                    FlLine(color: context.tryptoColors.border, strokeWidth: 1),
               ),
               borderData: FlBorderData(show: false),
               titlesData: FlTitlesData(
@@ -163,17 +163,17 @@ class _RegretAssetChartState extends State<RegretAssetChart> {
                 getTouchedSpotIndicator: (barData, indexes) => [
                   for (final _ in indexes)
                     TouchedSpotIndicatorData(
-                      const FlLine(
-                        color: TryptoPalette.mutedForeground,
+                      FlLine(
+                        color: context.tryptoColors.mutedForeground,
                         strokeWidth: 1,
-                        dashArray: [4, 3],
+                        dashArray: const [4, 3],
                       ),
                       FlDotData(
                         getDotPainter: (spot, percent, bar, index) =>
                             FlDotCirclePainter(
                               radius: 4,
                               color: bar.color ?? theme.colorScheme.primary,
-                              strokeColor: TryptoPalette.card,
+                              strokeColor: context.tryptoColors.card,
                               strokeWidth: 1.5,
                             ),
                       ),
@@ -260,7 +260,7 @@ class _RegretAssetChartState extends State<RegretAssetChart> {
         getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
           radius: 3,
           color: color,
-          strokeColor: TryptoPalette.card,
+          strokeColor: context.tryptoColors.card,
           strokeWidth: 1.5,
         ),
       ),
@@ -510,7 +510,7 @@ class _EmptyChart extends StatelessWidget {
     return SizedBox(
       height: 220,
       child: CustomPaint(
-        painter: const _DashedGridPainter(),
+        painter: _DashedGridPainter(context.tryptoColors.border),
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(TryptoSpacing.lg),
@@ -529,12 +529,14 @@ class _EmptyChart extends StatelessWidget {
 }
 
 class _DashedGridPainter extends CustomPainter {
-  const _DashedGridPainter();
+  const _DashedGridPainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = TryptoPalette.border
+      ..color = color
       ..strokeWidth = 1;
 
     for (var line = 0; line < 5; line++) {
@@ -550,5 +552,6 @@ class _DashedGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashedGridPainter oldDelegate) => false;
+  bool shouldRepaint(_DashedGridPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

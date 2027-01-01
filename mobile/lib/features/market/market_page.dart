@@ -17,6 +17,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../../models/round.dart';
 import '../round/emergency_funding_sheet.dart';
@@ -140,7 +141,10 @@ class _MarketPageState extends ConsumerState<MarketPage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('코인 시세'), actions: const [MypageButton()]),
+      appBar: AppBar(
+        title: const Text('코인 시세'),
+        actions: const [ThemeToggle(), MypageButton()],
+      ),
       body: Column(
         children: [
           if (round == null)
@@ -163,6 +167,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                 ),
                 const SizedBox(height: TryptoSpacing.sm),
                 ExchangeSegment<int>(
+                  tone: SegmentTone.brand,
                   items: [
                     for (final item in ExchangeIds.all)
                       SegmentItem(item.id, item.name),
@@ -378,7 +383,7 @@ class _ListControls extends StatelessWidget {
                   ? FontWeight.w700
                   : FontWeight.w600,
               color: view.filter == filter
-                  ? theme.colorScheme.primary
+                  ? context.tryptoColors.link
                   : theme.colorScheme.onSurface,
             ),
             onSelected: (_) => onFilter(filter),
@@ -404,7 +409,7 @@ class _ListControls extends StatelessWidget {
                             ? LucideIcons.arrowDown
                             : LucideIcons.arrowUp,
                         size: 14,
-                        color: theme.colorScheme.primary,
+                        color: context.tryptoColors.link,
                       ),
                   ],
                 ),
@@ -451,7 +456,6 @@ class _EmergencyBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final warning = context.tryptoColors.warning;
 
     return Container(
       width: double.infinity,
@@ -459,7 +463,7 @@ class _EmergencyBanner extends StatelessWidget {
         horizontal: TryptoSpacing.screen,
         vertical: TryptoSpacing.sm,
       ),
-      color: warning.withValues(alpha: 0.08),
+      color: context.tryptoColors.warningSoft,
       child: Row(
         children: [
           Expanded(
@@ -471,7 +475,7 @@ class _EmergencyBanner extends StatelessWidget {
             ),
           ),
           FilledButton(
-            style: TryptoButtons.secondary,
+            style: TryptoButtons.secondary(context),
             onPressed: _canCharge ? () => _open(context) : null,
             child: const Text('투입'),
           ),
@@ -496,7 +500,7 @@ class _RoundStartBanner extends StatelessWidget {
         horizontal: TryptoSpacing.screen,
         vertical: TryptoSpacing.md,
       ),
-      color: theme.colorScheme.primary.withValues(alpha: 0.08),
+      color: context.tryptoColors.primarySoft,
       child: Row(
         children: [
           Expanded(

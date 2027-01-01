@@ -14,6 +14,7 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../models/enums.dart';
 import '../../models/ranking.dart';
@@ -237,7 +238,10 @@ class _RankingPageState extends ConsumerState<RankingPage> {
     final period = _period ?? RankingPeriod.daily;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('랭킹'), actions: const [MypageButton()]),
+      appBar: AppBar(
+        title: const Text('랭킹'),
+        actions: const [ThemeToggle(), MypageButton()],
+      ),
       body: Column(
         children: [
           Padding(
@@ -803,8 +807,8 @@ class _StickyMyRankBar extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: TryptoPalette.border)),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: context.tryptoColors.border)),
           ),
           padding: const EdgeInsets.symmetric(
             horizontal: TryptoSpacing.screen,
@@ -896,7 +900,7 @@ class _DashedBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: const _DashedBorderPainter(color: TryptoPalette.border),
+      painter: _DashedBorderPainter(color: context.tryptoColors.border),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: TryptoSpacing.sm,
@@ -1001,7 +1005,9 @@ ShapeBorder _cardShape(BuildContext context, bool isMe) {
   return RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(TryptoRadius.xl),
     side: BorderSide(
-      color: isMe ? Theme.of(context).colorScheme.primary : TryptoPalette.border,
+      color: isMe
+          ? Theme.of(context).colorScheme.primary
+          : context.tryptoColors.border,
       width: isMe ? 1.5 : 1,
     ),
   );

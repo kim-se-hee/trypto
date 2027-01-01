@@ -274,8 +274,8 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
                     const SizedBox(height: TryptoSpacing.md),
                     ExchangeSegment<Side>(
                       items: const [
-                        SegmentItem(Side.buy, '매수'),
-                        SegmentItem(Side.sell, '매도'),
+                        SegmentItem(Side.buy, '매수', tone: SegmentTone.primary),
+                        SegmentItem(Side.sell, '매도', tone: SegmentTone.destructive),
                       ],
                       value: _form.side,
                       // 탭을 바꾸면 세 입력이 비므로 가격도 현재가로 다시 채운다(웹 :257-263).
@@ -396,7 +396,7 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
     return Container(
       padding: const EdgeInsets.all(TryptoSpacing.md),
       decoration: BoxDecoration(
-        color: TryptoPalette.secondary,
+        color: context.tryptoColors.muted,
         borderRadius: BorderRadius.circular(TryptoRadius.md),
       ),
       child: Row(
@@ -532,7 +532,6 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
 
   Widget _footer(OrderContext ctx, {required String? error, required bool buy}) {
     final theme = Theme.of(context);
-    final colors = context.tryptoColors;
     final ready = error == null && !_loading;
 
     return Container(
@@ -542,9 +541,9 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
         TryptoSpacing.screen,
         TryptoSpacing.md,
       ),
-      decoration: const BoxDecoration(
-        color: TryptoPalette.card,
-        border: Border(top: BorderSide(color: TryptoPalette.border)),
+      decoration: BoxDecoration(
+        color: context.tryptoColors.card,
+        border: Border(top: BorderSide(color: context.tryptoColors.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -571,23 +570,17 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
                 child: SizedBox(
                   height: 48,
                   child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: buy ? colors.positive : colors.negative,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                          (buy ? colors.positive : colors.negative).withValues(
-                            alpha: 0.4,
-                          ),
-                      disabledForegroundColor: Colors.white,
-                    ),
+                    style: buy ? null : TryptoButtons.destructive(context),
                     onPressed: ready && !_submitting ? _submit : null,
                     child: _submitting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: buy
+                                  ? context.tryptoColors.onPrimary
+                                  : context.tryptoColors.onDestructive,
                             ),
                           )
                         : Text(buy ? '매수' : '매도'),
@@ -629,7 +622,7 @@ class _FixedPriceField extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(TryptoRadius.md),
             border: Border.all(
-              color: TryptoPalette.secondary.withValues(alpha: 0.5),
+              color: context.tryptoColors.muted.withValues(alpha: 0.5),
             ),
           ),
           child: Row(

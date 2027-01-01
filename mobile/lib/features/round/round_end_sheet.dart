@@ -75,7 +75,7 @@ class _EndRoundSheet extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                style: TryptoButtons.destructive,
+                style: TryptoButtons.destructive(context),
                 onPressed: () => Navigator.of(context).pop(true),
                 child: const Text('라운드 종료'),
               ),

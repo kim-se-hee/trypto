@@ -53,7 +53,7 @@ class LoginPage extends ConsumerWidget {
                       children: [
                         const AppLogo(size: 36),
                         const SizedBox(width: TryptoSpacing.sm),
-                        Text('trypto', style: theme.textTheme.headlineMedium),
+                        const AppWordmark(size: 30),
                       ],
                     ),
                     const SizedBox(height: TryptoSpacing.md),
@@ -90,9 +90,9 @@ class LoginPage extends ConsumerWidget {
                     _SocialButton(
                       provider: SocialProvider.google,
                       label: '구글로 로그인',
-                      background: theme.colorScheme.surface,
-                      foreground: theme.colorScheme.onSurface,
-                      border: TryptoPalette.border,
+                      background: Colors.white,
+                      foreground: const Color(0xFF1F1F1F),
+                      border: const Color(0xFFD5CFE3),
                       icon: const Text(
                         'G',
                         style: TextStyle(
@@ -146,7 +146,7 @@ class _SocialButton extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: 48,
+          height: 54,
           child: FilledButton(
             onPressed: enabled
                 ? () => ref.read(authControllerProvider.notifier).login(provider)
@@ -158,7 +158,7 @@ class _SocialButton extends ConsumerWidget {
               disabledForegroundColor: foreground.withValues(alpha: 0.5),
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(TryptoRadius.md),
+                borderRadius: BorderRadius.circular(TryptoRadius.lg),
                 side: border == null
                     ? BorderSide.none
                     : BorderSide(color: border!),
@@ -172,8 +172,9 @@ class _SocialButton extends ConsumerWidget {
                 Text(
                   label,
                   style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: TryptoFonts.sans,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],

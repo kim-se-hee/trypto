@@ -215,7 +215,7 @@ class RankBadge extends StatelessWidget {
     final colors = context.tryptoColors;
 
     final (Color background, Color foreground) = switch (rank) {
-      1 => (colors.warning, Colors.white),
+      1 => (colors.highlight, colors.onHighlight),
       2 => (const Color(0xFFB8B8C4), Colors.white),
       3 => (const Color(0xFFB08D57), Colors.white),
       _ => (theme.colorScheme.surfaceContainer, theme.colorScheme.onSurface),

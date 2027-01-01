@@ -11,6 +11,7 @@ import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../core/widgets/profit_badge.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../models/enums.dart';
 import '../auth/auth_controller.dart';
 import '../round/round_controller.dart';
@@ -28,7 +29,10 @@ class MypagePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('마이페이지')),
+      appBar: AppBar(
+        title: const Text('마이페이지'),
+        actions: const [ThemeToggle()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(TryptoSpacing.screen),
         children: const [
@@ -278,16 +282,8 @@ class _RoundStatusBadge extends StatelessWidget {
     final colors = context.tryptoColors;
 
     final (String label, Color foreground, Color? background) = switch (status) {
-      RoundStatus.active => (
-        '진행중',
-        theme.colorScheme.primary,
-        theme.colorScheme.primary.withValues(alpha: 0.12),
-      ),
-      RoundStatus.bankrupt => (
-        '파산',
-        colors.negative,
-        colors.negative.withValues(alpha: 0.15),
-      ),
+      RoundStatus.active => ('진행중', colors.positive, colors.positiveSoft),
+      RoundStatus.bankrupt => ('파산', colors.negative, colors.negativeSoft),
       RoundStatus.ended => (
         '종료',
         theme.colorScheme.onSurfaceVariant,
@@ -399,7 +395,7 @@ Future<void> _confirmDeleteAccount(BuildContext context, WidgetRef ref) async {
           child: const Text('취소'),
         ),
         FilledButton(
-          style: TryptoButtons.destructive,
+          style: TryptoButtons.destructive(context),
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('탈퇴'),
         ),
@@ -460,7 +456,7 @@ class _DeleteAccountSheet extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                style: TryptoButtons.destructive,
+                style: TryptoButtons.destructive(context),
                 onPressed: () => Navigator.of(context).pop(true),
                 child: const Text('탈퇴하기'),
               ),

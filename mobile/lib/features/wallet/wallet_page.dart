@@ -13,6 +13,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/empty_view.dart';
 import '../../core/widgets/exchange_segment.dart';
 import '../../core/widgets/mypage_button.dart';
+import '../../core/widgets/theme_toggle.dart';
 import '../../core/widgets/no_round_notice.dart';
 import '../../core/widgets/numeric_text.dart';
 import '../../models/round.dart';
@@ -155,6 +156,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
               tooltip: '입출금 내역',
               onPressed: () => _openHistory(walletId, exchange),
             ),
+          const ThemeToggle(),
           const MypageButton(),
         ],
       ),
@@ -171,6 +173,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
               children: [
                 if (tabs.isNotEmpty) ...[
                   ExchangeSegment<int>(
+                    tone: SegmentTone.brand,
                     items: [
                       for (final item in tabs) SegmentItem(item.id, item.name),
                     ],
@@ -346,7 +349,7 @@ class _SortMenu extends StatelessWidget {
                 Text(key.label),
                 const Spacer(),
                 if (sort.key == key)
-                  Icon(arrow, size: 14, color: theme.colorScheme.primary),
+                  Icon(arrow, size: 14, color: context.tryptoColors.link),
               ],
             ),
           ),
@@ -466,8 +469,10 @@ class _AssetRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: TryptoPalette.border)),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: context.tryptoColors.border),
+          ),
         ),
         child: Row(
           children: [
