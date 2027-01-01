@@ -202,9 +202,17 @@ abstract final class TryptoButtons {
           edgeWidth: states.contains(WidgetState.pressed)
               ? _pressedEdgeWidth
               : _edgeWidth,
-          side: side,
         );
       }),
+      // 모양에만 테두리를 주면 버튼의 기본 테두리가 덮어쓴다.
+      side: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.disabled) && side != BorderSide.none
+            ? side.copyWith(
+                color: side.color.withValues(alpha: _disabledOpacity),
+              )
+            : side,
+      ),
     );
   }
 
