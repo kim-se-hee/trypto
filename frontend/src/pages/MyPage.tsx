@@ -1,10 +1,11 @@
 import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import { NoRoundNotice } from "@/components/round/NoRoundNotice";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRound } from "@/contexts/RoundContext";
+import { useLogout } from "@/hooks/useLogout";
 import { changeNickname, getUserProfile } from "@/lib/api/user-api";
 import { endRound } from "@/lib/api/round-api";
 import { formatKRW } from "@/lib/formatters";
@@ -60,6 +61,7 @@ export function MyPage() {
   const { user, updateUser } = useAuth();
   const { activeRound, clearRound } = useRound();
   const navigate = useNavigate();
+  const logout = useLogout();
 
   const [editingNickname, setEditingNickname] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(user?.nickname ?? "");
@@ -113,8 +115,7 @@ export function MyPage() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       {/* Page header */}
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -142,11 +143,11 @@ export function MyPage() {
                     <Input
                       value={nicknameInput}
                       onChange={(e) => setNicknameInput(e.target.value)}
-                      className="h-8 w-36 text-sm"
+                      className="h-10 w-36 rounded-[14px]"
                       onKeyDown={(e) => e.key === "Enter" && handleNicknameSave()}
                       autoFocus
                     />
-                    <Button size="sm" variant="outline" className="h-8" onClick={handleNicknameSave}>
+                    <Button size="sm" onClick={handleNicknameSave}>
                       저장
                     </Button>
                   </div>
@@ -154,9 +155,8 @@ export function MyPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold">{user?.nickname}</span>
                     <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs"
+                      size="xs"
+                      variant="secondary"
                       onClick={() => {
                         setNicknameInput(user?.nickname ?? "");
                         setEditingNickname(true);
@@ -255,7 +255,7 @@ export function MyPage() {
                         라운드 종료
                       </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent showCloseButton={false}>
                       <DialogHeader>
                         <DialogTitle>라운드를 종료하시겠습니까?</DialogTitle>
                         <DialogDescription>
@@ -263,8 +263,8 @@ export function MyPage() {
                           초기화됩니다.
                         </DialogDescription>
                       </DialogHeader>
-                      <DialogFooter className="gap-2 sm:gap-0">
-                        <Button variant="outline" onClick={() => setEndDialogOpen(false)}>
+                      <DialogFooter>
+                        <Button variant="ghost" onClick={() => setEndDialogOpen(false)}>
                           취소
                         </Button>
                         <Button variant="destructive" onClick={handleEndRound}>
@@ -283,6 +283,12 @@ export function MyPage() {
           {/* 피드백 */}
           <FeedbackCard />
         </div>
+
+        <div className="mt-4 px-1">
+          <Button variant="ghost" size="sm" className="px-2 font-semibold" onClick={() => void logout()}>
+            로그아웃
+          </Button>
+        </div>
       </main>
 
       {/* 라운드 종료 완료 */}
@@ -299,6 +305,6 @@ export function MyPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </AppShell>
   );
 }

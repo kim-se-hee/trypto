@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
 import { RegretChart } from "@/components/regret/RegretChart";
 import { MeVsMe } from "@/components/regret/MeVsMe";
 import { ViolationTradeList } from "@/components/regret/ViolationTradeList";
@@ -94,8 +94,7 @@ export function RegretPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       {/* Page header */}
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -144,6 +143,6 @@ export function RegretPage() {
           * 모의투자 데이터입니다. 규칙 준수 시 자산은 시뮬레이션 결과입니다.
         </p>
       </main>
-    </div>
+    </AppShell>
   );
 }

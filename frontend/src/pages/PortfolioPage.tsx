@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Header } from "@/components/layout/Header";
+import { AppShell } from "@/components/layout/AppShell";
 import { ExchangeTabs } from "@/components/market/ExchangeTabs";
 import { AssetSummaryCard } from "@/components/portfolio/AssetSummaryCard";
 import { DonutChart } from "@/components/portfolio/DonutChart";
@@ -85,8 +85,7 @@ export function PortfolioPage() {
   }, [loadPortfolio]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AppShell>
 
       {/* Page header */}
       <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
@@ -150,6 +149,6 @@ export function PortfolioPage() {
           <NoRoundNotice description="진행 중인 라운드가 없어 포트폴리오가 비어 있습니다." />
         )}
       </main>
-    </div>
+    </AppShell>
   );
 }
