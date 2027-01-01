@@ -21,9 +21,9 @@ export function SocialLoginButtons({ onSuccess }: { onSuccess?: () => void }) {
         type="button"
         onClick={() => start("kakao")}
         disabled={!kakaoReady || pendingProvider !== null}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#FEE500] text-sm font-semibold text-[#191600] transition-all duration-150 hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+        className="pressable flex h-[54px] w-full items-center justify-center gap-2.5 rounded-[17px] bg-[#FEE500] text-[17px] font-bold text-[#191600] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="#191600" aria-hidden="true">
+        <svg className="size-5" viewBox="0 0 24 24" fill="#191600" aria-hidden="true">
           <path d="M12 3C6.477 3 2 6.463 2 10.735c0 2.724 1.822 5.116 4.575 6.485-.202.735-.732 2.664-.838 3.077-.13.513.188.506.396.368.163-.108 2.596-1.762 3.65-2.48.717.106 1.46.162 2.217.162 5.523 0 10-3.463 10-7.735C22 6.463 17.523 3 12 3Z" />
         </svg>
         {pendingProvider === "kakao" ? "카카오로 로그인 중…" : "카카오로 로그인"}
@@ -32,9 +32,9 @@ export function SocialLoginButtons({ onSuccess }: { onSuccess?: () => void }) {
         type="button"
         onClick={() => start("google")}
         disabled={!googleReady || pendingProvider !== null}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-border bg-white text-sm font-semibold text-[#1f1f1f] transition-all duration-150 hover:bg-neutral-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+        className="pressable mt-2.5 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-[17px] border border-[#D5CFE3] bg-white text-[17px] font-bold text-[#1f1f1f] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+        <svg className="size-5" viewBox="0 0 24 24" aria-hidden="true">
           <path
             fill="#4285F4"
             d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81Z"
@@ -62,7 +62,7 @@ export function SocialLoginButtons({ onSuccess }: { onSuccess?: () => void }) {
       )}
 
       {error && (
-        <p className="mt-3 rounded-lg bg-destructive/8 px-3 py-2 text-xs font-medium text-destructive">
+        <p className="mt-3 rounded-lg bg-negative-soft px-3 py-2 text-xs font-medium text-negative">
           {error}
         </p>
       )}
