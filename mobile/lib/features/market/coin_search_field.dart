@@ -11,10 +11,12 @@ class CoinSearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.hintText = '이름, 심볼, 초성',
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final String hintText;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +35,7 @@ class CoinSearchField extends StatelessWidget {
       style: textStyle?.copyWith(fontSize: fontSize),
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
-        hintText: '이름, 심볼, 초성',
+        hintText: hintText,
         hintMaxLines: 1,
         hintStyle: textStyle?.copyWith(
           fontSize: fontSize,

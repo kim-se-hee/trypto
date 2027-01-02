@@ -2,6 +2,9 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'cursor_page.g.dart';
 
+/// 목록 끝에서 다음 페이지를 이어 받는 상태.
+enum LoadMoreStatus { idle, loading, failed }
+
 /// 커서 페이지 응답(사양서 §1.2). `nextCursor` 는 서버가 `Long` 으로 내린다 — 웹은 `string` 으로
 /// 선언해 두어 송금 내역 페이지네이션이 실제로 동작하지 않았다(R4-8).
 ///

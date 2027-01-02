@@ -4,8 +4,8 @@ import '../../core/format/formatters.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/user_avatar.dart';
+import '../../models/cursor_page.dart';
 import '../../models/ranking.dart';
-import 'ranking_board.dart';
 
 const double _rankWidth = 44;
 

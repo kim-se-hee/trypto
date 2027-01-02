@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../models/cursor_page.dart';
 import '../../models/enums.dart';
 import '../../models/ranking.dart';
 import 'ranking_repository.dart';
@@ -9,8 +10,6 @@ const int _pageSize = 20;
 
 /// 보유 코인을 볼 수 있는 마지막 순위.
 const int maxViewableRank = 100;
-
-enum LoadMoreStatus { idle, loading, failed }
 
 /// 한 기간의 순위표와 통계, 내 순위.
 class RankingBoard {
