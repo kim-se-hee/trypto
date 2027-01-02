@@ -31,9 +31,16 @@ export function formatQuantityTrimmed(value: number): string {
   return floorTo(value, QUANTITY_SCALE).toLocaleString("ko-KR", { maximumFractionDigits: QUANTITY_SCALE });
 }
 
-/** 목록의 좁은 칸에 적는 코인 수량. 수가 커질수록 소수를 줄인다. 12,345,678 · 1,850.25 · 14.5 */
+/** 목록에 적는 코인 수량의 소수 자릿수. 수가 커질수록 줄인다. */
+export function quantityDigits(value: number): number {
+  if (value >= 1_000_000) return 0;
+  if (value >= 1_000) return 2;
+  return value >= 1 ? 4 : QUANTITY_SCALE;
+}
+
+/** 목록의 좁은 칸에 적는 코인 수량. 12,345,678 · 1,850.25 · 14.5 */
 export function formatQuantityShort(value: number): string {
-  const digits = value >= 1_000_000 ? 0 : value >= 1_000 ? 2 : value >= 1 ? 4 : QUANTITY_SCALE;
+  const digits = quantityDigits(value);
   return floorTo(value, digits).toLocaleString("ko-KR", { maximumFractionDigits: digits });
 }
 

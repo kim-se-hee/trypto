@@ -3,6 +3,8 @@
  * 모든 페이지에서 이 파일의 함수만 사용한다.
  */
 
+import { floorTo, quantityDigits } from "@/lib/order-format";
+
 // ── KRW 약어 (억/만원, 단위 포함 — 라운드 설정값·안내 문구 전용.
 //    만원 미만을 반올림하므로 잔고·자산 표시에는 쓰지 않는다) ──
 
@@ -63,11 +65,13 @@ export function formatFiatEstimate(value: number, baseCurrency: string): string 
 
 // ── 코인 수량 포맷 ──────────────────────────────────────────
 
+/** 코인 수량. 실제보다 많아 보이지 않도록 내림한다. 1,234,567 · 1,850.25 · 14.5000 */
 export function formatQuantity(quantity: number): string {
-  if (quantity >= 1_000_000) return quantity.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  if (quantity >= 1_000) return quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (quantity >= 1) return quantity.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-  return quantity.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 8 });
+  const digits = quantityDigits(quantity);
+  return floorTo(quantity, digits).toLocaleString("en-US", {
+    minimumFractionDigits: Math.min(digits, 4),
+    maximumFractionDigits: digits,
+  });
 }
 
 // ── 가격 포맷 (통화 기호 포함, 정밀도 자동) ──────────────────
