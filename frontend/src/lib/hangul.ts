@@ -86,6 +86,13 @@ export function toJamo(text: string): string {
   return result;
 }
 
+/** 받침에 맞춰 '로' 나 '으로' 를 붙인다. 업비트로 · 빗썸으로 */
+export function withDirection(name: string): string {
+  const code = name.charCodeAt(name.length - 1);
+  const jongsung = isSyllable(code) ? JONGSUNG[(code - HANGUL_FIRST) % JONGSUNG_COUNT] : "";
+  return `${name}${jongsung === "" || jongsung === "ㄹ" ? "로" : "으로"}`;
+}
+
 /** 자음만 입력했는지. 'ㅂㅌ' 처럼 자음뿐이면 이름 원문에는 없는 글자라 초성과 맞춰야 한다. */
 export function isChosungQuery(text: string): boolean {
   return CONSONANTS_ONLY.test(text);

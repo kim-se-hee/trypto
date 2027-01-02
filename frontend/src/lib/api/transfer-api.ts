@@ -1,6 +1,10 @@
 import { apiGet, apiPost } from "./client";
+import type { CursorPageResponseDto } from "./types";
+
+export type TransferType = "DEPOSIT" | "WITHDRAW";
 
 export interface CreateTransferRequest {
+  /** 같은 송금을 다시 보낼 때 같은 값을 주면 두 번 처리되지 않는다. */
   idempotencyKey: string;
   fromWalletId: number;
   toWalletId: number;
@@ -15,7 +19,9 @@ export interface TransferCoinResponse {
 
 export interface TransferHistoryItem {
   transferId: number;
-  type: "DEPOSIT" | "WITHDRAW";
+  type: TransferType;
+  /** 출금이면 받은 지갑, 입금이면 보낸 지갑 */
+  counterpartWalletId: number;
   coinId: number;
   coinSymbol: string;
   amount: number;
@@ -24,32 +30,13 @@ export interface TransferHistoryItem {
   completedAt: string | null;
 }
 
-export interface CursorPageResponse<T> {
-  content: T[];
-  nextCursor: string | null;
-  hasNext: boolean;
-}
-
 export function createTransfer(params: CreateTransferRequest): Promise<TransferCoinResponse> {
   return apiPost<TransferCoinResponse>("/api/transfers", params);
 }
 
 export function getTransferHistory(
   walletId: number,
-  userId: number,
-  params?: {
-    type?: "DEPOSIT" | "WITHDRAW";
-    cursor?: string;
-    size?: number;
-  },
-): Promise<CursorPageResponse<TransferHistoryItem>> {
-  return apiGet<CursorPageResponse<TransferHistoryItem>>(
-    `/api/wallets/${walletId}/transfers`,
-    {
-      userId,
-      type: params?.type,
-      cursor: params?.cursor,
-      size: params?.size,
-    },
-  );
+  params: { type?: TransferType; cursorTransferId?: number; size: number },
+): Promise<CursorPageResponseDto<TransferHistoryItem>> {
+  return apiGet<CursorPageResponseDto<TransferHistoryItem>>(`/api/wallets/${walletId}/transfers`, params);
 }

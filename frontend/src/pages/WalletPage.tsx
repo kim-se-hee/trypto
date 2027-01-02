@@ -1,307 +1,210 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { ExchangeTabs } from "@/components/market/ExchangeTabs";
-import { WalletSummary } from "@/components/wallet/WalletSummary";
-import { WalletAssetTable } from "@/components/wallet/WalletAssetTable";
-import { WalletAssetDetail } from "@/components/wallet/WalletAssetDetail";
-import { TransferModal, type TransferDestination } from "@/components/wallet/TransferModal";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { NoticePanel } from "@/components/ui/notice-panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TransferHistoryPanel } from "@/components/wallet/TransferHistoryPanel";
-import { NoRoundNotice } from "@/components/round/NoRoundNotice";
+import { WalletAssetTable } from "@/components/wallet/WalletAssetTable";
+import { WalletSummaryCard } from "@/components/wallet/WalletSummaryCard";
+import { WithdrawForm } from "@/components/wallet/WithdrawForm";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRound } from "@/contexts/RoundContext";
+import { useIsNarrow } from "@/hooks/useMediaQuery";
+import { useTransferHistory, type TransferFilter } from "@/hooks/useTransferHistory";
+import { useWallet } from "@/hooks/useWallet";
+import type { TransferHistoryItem } from "@/lib/api/transfer-api";
 import { EXCHANGES } from "@/lib/types/coins";
-import type { WalletCoinBalance, WalletData, TransferRecord } from "@/lib/types/wallet";
-import { getWalletBalances } from "@/lib/api/wallet-api";
-import { getExchangeCoins } from "@/lib/api/exchange-api";
-import { getTransferHistory, type TransferHistoryItem } from "@/lib/api/transfer-api";
-
-function mapTransferItem(item: TransferHistoryItem, currentExchangeName: string): TransferRecord {
-  const isWithdraw = item.type === "WITHDRAW";
-  return {
-    id: String(item.transferId),
-    exchangeId: "",
-    type: item.type,
-    asset: item.coinSymbol,
-    amount: Number(item.amount),
-    fromExchangeName: isWithdraw ? currentExchangeName : "",
-    toExchangeName: isWithdraw ? "" : currentExchangeName,
-    status: item.status as TransferRecord["status"],
-    requestedAt: item.createdAt,
-    completedAt: item.completedAt ?? undefined,
-  };
-}
+import { cn } from "@/lib/utils";
+import { valuateAssets } from "@/lib/wallet";
 
 export function WalletPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isNarrow = useIsNarrow();
   const { user } = useAuth();
   const { activeRound, isCoinListed } = useRound();
 
-  const exchangeTabItems = useMemo(() => {
-    if (!activeRound) return [];
-    return activeRound.wallets.map((w) => {
-      const exchange = EXCHANGES.find((e) => e.id === w.exchangeId);
-      return {
-        id: exchange?.key ?? String(w.exchangeId),
-        name: exchange?.name ?? String(w.exchangeId),
-        baseCurrency: exchange?.baseCurrency ?? "",
-      };
-    });
-  }, [activeRound]);
+  const wallets = activeRound?.wallets ?? [];
+  const exchanges = EXCHANGES.flatMap((exchange) => {
+    const roundWallet = wallets.find((w) => w.exchangeId === exchange.id);
+    return roundWallet ? [{ ...exchange, roundWallet }] : [];
+  });
+  const exchange = exchanges.find((e) => e.key === searchParams.get("exchange")) ?? exchanges[0] ?? null;
+  const roundWallet = exchange?.roundWallet ?? null;
+  const walletId = roundWallet?.walletId ?? null;
 
-  const defaultExchange = exchangeTabItems[0]?.id ?? "upbit";
-  const selectedExchange = searchParams.get("exchange") ?? defaultExchange;
+  // 거래소를 옮겨도 숨긴 채로 둔다.
+  const [isAmountVisible, setIsAmountVisible] = useState(true);
+  const [filter, setFilter] = useState<TransferFilter>("ALL");
+  const { wallet, isLoading, retry, subtract } = useWallet(roundWallet, user?.userId ?? null);
+  const history = useTransferHistory(walletId, filter);
+  const assets = useMemo(() => (wallet ? valuateAssets(wallet.assets) : []), [wallet]);
 
-  const [selectedCoin, setSelectedCoin] = useState<WalletCoinBalance | null>(null);
-  const [transferCoin, setTransferCoin] = useState<WalletCoinBalance | null>(null);
+  // 어느 지갑에서 고른 것인지 함께 담는다. 거래소를 바꾸면 저절로 '아직 안 고름'으로 돌아간다.
+  const [selection, setSelection] = useState<{ walletId: number; coinId: number } | null>(null);
+  const chosen = selection?.walletId === walletId ? selection : null;
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
 
-  const [wallet, setWallet] = useState<WalletData | null>(null);
-  const [transfers, setTransfers] = useState<TransferRecord[]>([]);
-  const [walletList, setWalletList] = useState<WalletData[]>([]);
-  const [loading, setLoading] = useState(false);
+  // 넓은 화면은 고르기 전에도 출금 칸을 채워 둔다. 평가금액 순위가 바뀔 때마다 맨 위를 따라가면
+  // 수량을 적던 코인이 도중에 바뀌므로 한 번만 골라 고정한다.
+  if (!isNarrow && wallet && !chosen && assets[0]?.quantity > 0) {
+    setSelection({ walletId: wallet.walletId, coinId: assets[0].coinId });
+  }
 
-  const loadWalletData = useCallback(async () => {
-    if (!user || !activeRound) return;
+  const selected = assets.find((asset) => asset.coinId === chosen?.coinId) ?? null;
 
-    const exchange = EXCHANGES.find((e) => e.key === selectedExchange);
-    if (!exchange) return;
+  const { addWithdrawal } = history;
+  const handleWithdrawn = useCallback(
+    (fromWalletId: number, transfer: TransferHistoryItem) => {
+      subtract(fromWalletId, transfer.coinId, transfer.amount);
+      addWithdrawal(fromWalletId, transfer);
+    },
+    [subtract, addWithdrawal],
+  );
 
-    const walletEntry = activeRound.wallets.find((w) => w.exchangeId === exchange.id);
-    if (!walletEntry) return;
-
-    setLoading(true);
-    try {
-      const [balancesData, exchangeCoins, transferData] = await Promise.all([
-        getWalletBalances(walletEntry.walletId),
-        getExchangeCoins(exchange.id),
-        getTransferHistory(walletEntry.walletId, user.userId, { size: 50 }),
-      ]);
-
-      const balanceMap = new Map<number, { available: number; locked: number }>();
-      for (const b of balancesData.balances) {
-        balanceMap.set(b.coinId, { available: Number(b.available), locked: Number(b.locked) });
-      }
-
-      // 기본 화폐 잔고 + 거래소 상장 코인 전체 (잔고 없으면 0)
-      const balances: WalletCoinBalance[] = [
-        {
-          coinId: null,
-          coinSymbol: balancesData.baseCurrencySymbol,
-          coinName: balancesData.baseCurrencySymbol === "KRW" ? "원화" : balancesData.baseCurrencySymbol,
-          available: Number(balancesData.baseCurrencyAvailable),
-          locked: Number(balancesData.baseCurrencyLocked),
-          currentPrice: 1,
-        },
-        ...exchangeCoins.map((coin) => {
-          const balance = balanceMap.get(coin.coinId);
-          return {
-            coinId: coin.coinId,
-            coinSymbol: coin.coinSymbol,
-            coinName: coin.coinName,
-            available: balance?.available ?? 0,
-            locked: balance?.locked ?? 0,
-            currentPrice: 0, // WebSocket에서 업데이트 예정
-          };
-        }),
-      ];
-
-      const walletData: WalletData = {
-        walletId: walletEntry.walletId,
-        exchangeId: exchange.key,
-        exchangeName: exchange.name,
-        baseCurrency: exchange.baseCurrency,
-        balances,
-      };
-
-      setWallet(walletData);
-      setWalletList((prev) => {
-        const filtered = prev.filter((w) => w.exchangeId !== exchange.key);
-        return [...filtered, walletData];
-      });
-      setTransfers(transferData.content.map((item) => mapTransferItem(item, exchange.name)));
-    } catch (error) {
-      console.error("Failed to load wallet data", error);
-    } finally {
-      setLoading(false);
+  const renderContent = () => {
+    if (!exchange) {
+      return (
+        <NoticePanel
+          title="진행 중인 라운드가 없습니다"
+          description="라운드를 시작하면 거래소별 잔고가 여기에 나옵니다."
+          actionLabel="새 라운드 시작"
+          onAction={() => navigate("/round/new")}
+          className="md:pt-[76px] md:pb-[84px]"
+        />
+      );
     }
-  }, [user, activeRound, selectedExchange]);
+    if (isLoading) {
+      return <p className="py-20 text-center text-sm font-medium text-muted-foreground">잔고를 불러오는 중입니다.</p>;
+    }
+    if (!wallet) {
+      return (
+        <NoticePanel
+          title="잔고를 불러오지 못했습니다"
+          description="잠시 후 다시 시도해 주세요."
+          actionLabel="다시 시도"
+          onAction={retry}
+          className="md:pt-[76px] md:pb-[84px]"
+        />
+      );
+    }
 
-  useEffect(() => {
-    void loadWalletData();
-  }, [loadWalletData]);
-
-  // 도착지 후보는 옮기려는 코인마다 달라진다. 그 코인을 취급하지 않는 거래소는 목록에서 지우지 않고
-  // 사유와 함께 비활성화해, 왜 보낼 수 없는지가 화면에 남도록 한다.
-  const transferDestinations = useMemo<TransferDestination[]>(() => {
-    if (!activeRound || !transferCoin?.coinId) return [];
-    const coinId = transferCoin.coinId;
-    return exchangeTabItems
-      .filter((e) => e.id !== selectedExchange)
-      .map((e) => {
-        const exchange = EXCHANGES.find((ex) => ex.key === e.id);
-        const walletEntry = exchange
-          ? activeRound.wallets.find((w) => w.exchangeId === exchange.id)
-          : undefined;
-        return {
-          walletId: walletEntry?.walletId ?? 0,
-          exchangeId: e.id,
-          exchangeName: e.name,
-          listed: exchange ? isCoinListed(exchange.id, coinId) : false,
-        };
-      });
-  }, [exchangeTabItems, selectedExchange, activeRound, transferCoin, isCoinListed]);
-
-  // 다른 거래소 어디에도 상장되어 있지 않으면 보낼 곳이 없다. 이 경우 출금 자체를 막아,
-  // 도착지가 모두 비활성화된 모달을 열게 두지 않는다.
-  const canTransferSelectedCoin = useMemo(() => {
-    if (!activeRound || !selectedCoin?.coinId) return false;
-    const coinId = selectedCoin.coinId;
-    const currentExchange = EXCHANGES.find((e) => e.key === selectedExchange);
-    return activeRound.wallets.some(
-      (w) => w.exchangeId !== currentExchange?.id && isCoinListed(w.exchangeId, coinId),
+    const summaryCard = (
+      <WalletSummaryCard
+        wallet={wallet}
+        exchangeName={exchange.name}
+        isAmountVisible={isAmountVisible}
+        onToggleAmount={() => setIsAmountVisible((visible) => !visible)}
+        compact={isNarrow}
+      />
     );
-  }, [activeRound, selectedCoin, selectedExchange, isCoinListed]);
 
-  const handleExchangeChange = (exchangeId: string) => {
-    setSearchParams({ exchange: exchangeId });
-    setSelectedCoin(null);
+    const assetTable = (
+      <WalletAssetTable
+        key={exchange.key}
+        assets={assets}
+        baseCurrency={wallet.baseCurrency}
+        selectedCoinId={isNarrow && !isSheetOpen ? null : (selected?.coinId ?? null)}
+        onSelect={(coinId) => {
+          setSelection({ walletId: wallet.walletId, coinId });
+          setIsSheetOpen(true);
+        }}
+        compact={isNarrow}
+      />
+    );
+
+    const withdrawForm = selected && (
+      <WithdrawForm
+        key={`${exchange.key}:${selected.coinId}`}
+        asset={selected}
+        fromWalletId={wallet.walletId}
+        destinations={exchanges
+          .filter((e) => e.id !== exchange.id)
+          .map((e) => ({
+            walletId: e.roundWallet.walletId,
+            name: e.name,
+            // 상장 목록을 아직 모르면 막지 않는다. 미상장이면 서버가 거절한다.
+            isListed: isCoinListed(e.id, selected.coinId) ?? true,
+          }))}
+        onWithdrawn={handleWithdrawn}
+      />
+    );
+
+    const historyPanel = (
+      <TransferHistoryPanel
+        history={history}
+        filter={filter}
+        onFilterChange={setFilter}
+        walletNames={new Map(exchanges.map((e) => [e.roundWallet.walletId, e.name]))}
+        compact={isNarrow}
+        className={isNarrow ? undefined : "min-h-0"}
+      />
+    );
+
+    if (isNarrow) {
+      return (
+        <>
+          {summaryCard}
+          {assetTable}
+          {historyPanel}
+          <Dialog open={isSheetOpen && selected !== null} onOpenChange={setIsSheetOpen}>
+            <DialogContent
+              showCloseButton={false}
+              aria-describedby={undefined}
+              className="gap-[18px]"
+              // 열자마자 입력칸에 초점이 가면 키보드가 올라와 창을 가린다.
+              onOpenAutoFocus={(event) => event.preventDefault()}
+            >
+              <DialogTitle className="pr-0">{selected?.coinSymbol} 출금</DialogTitle>
+              {withdrawForm}
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+
+    return (
+      <>
+        {summaryCard}
+        {/* 상장 코인이 수백 개라 목록은 안에서 스크롤한다. 화면 높이에 맞추되 출금과 내역이 함께 들어갈 만큼은 준다. */}
+        <div className="grid gap-[18px] min-[981px]:h-[max(680px,calc(100dvh-354px))] min-[981px]:grid-cols-[minmax(0,1fr)_380px] min-[981px]:grid-rows-[minmax(0,1fr)]">
+          {assetTable}
+          <div className="flex min-h-0 flex-col gap-[18px]">
+            <section aria-label="출금" className="panel shrink-0 p-5">
+              <h2 className="mb-3.5 text-[17px] leading-[1.2] font-extrabold">
+                {selected ? `${selected.coinSymbol} 출금` : "출금"}
+              </h2>
+              {withdrawForm ?? (
+                <p className="py-6 text-center text-sm font-medium text-muted-foreground">출금할 코인이 없습니다.</p>
+              )}
+            </section>
+            {historyPanel}
+          </div>
+        </div>
+      </>
+    );
   };
-
-  const handleTransfer = useCallback((coin: WalletCoinBalance) => {
-    setTransferCoin(coin);
-  }, []);
-
-  // 모바일 바텀시트 열릴 때 body 스크롤 방지
-  useEffect(() => {
-    if (!selectedCoin) return;
-
-    const mq = window.matchMedia("(min-width: 1024px)");
-    if (mq.matches) return;
-
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = ""; };
-  }, [selectedCoin]);
 
   return (
     <AppShell>
-
-      {/* Page header */}
-      <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="font-display text-2xl tracking-tight sm:text-3xl">입출금</h1>
-              <p className="mt-1.5 text-sm text-muted-foreground sm:mt-2">
-                자산 관리 · 입금/출금 내역 확인
-              </p>
-            </div>
-            <ExchangeTabs
-              exchanges={exchangeTabItems}
-              selected={selectedExchange}
-              onSelect={handleExchangeChange}
-            />
-          </div>
-        </div>
-      </section>
-
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">로딩 중...</p>
-        ) : wallet ? (
-          <>
-            {/* Balance summary */}
-            <WalletSummary
-              balances={wallet.balances}
-              baseCurrency={wallet.baseCurrency}
-              exchangeName={wallet.exchangeName}
-            />
-
-            {/* Asset table + detail panel */}
-            <div className={
-              selectedCoin
-                ? "mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]"
-                : "mt-6"
-            }>
-              <WalletAssetTable
-                balances={wallet.balances}
-                baseCurrency={wallet.baseCurrency}
-                onSelectCoin={setSelectedCoin}
-                selectedCoin={selectedCoin?.coinSymbol ?? null}
-              />
-
-              {/* Desktop: side panel */}
-              {selectedCoin && (
-                <div className="hidden lg:block">
-                  <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-4 overflow-y-auto">
-                    <WalletAssetDetail
-                      coin={selectedCoin}
-                      baseCurrency={wallet.baseCurrency}
-                      onClose={() => setSelectedCoin(null)}
-                      onTransfer={handleTransfer}
-                      canTransfer={canTransferSelectedCoin}
-                    />
-                    <TransferHistoryPanel
-                      exchangeId={wallet.exchangeId}
-                      exchanges={walletList}
-                      records={transfers}
-                      assetFilter={selectedCoin.coinSymbol}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <p className="mt-3 text-[11px] text-muted-foreground/60">
-              * 모의투자 데이터입니다. 실제 자산이 아닙니다.
-            </p>
-          </>
-        ) : activeRound ? (
-          <p className="text-sm text-muted-foreground">지갑 데이터를 불러올 수 없습니다.</p>
-        ) : (
-          <NoRoundNotice description="진행 중인 라운드가 없어 지갑이 없습니다." />
-        )}
-      </main>
-
-      {/* Mobile: bottom sheet overlay */}
-      {selectedCoin && wallet && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-foreground/30 backdrop-blur-sm"
-            onClick={() => setSelectedCoin(null)}
+      <main className="mx-auto flex max-w-[1320px] flex-col gap-3 px-3.5 pt-1 pb-4 md:gap-[18px] md:px-6 md:pt-[22px] md:pb-[30px]">
+        <h1 className="sr-only">입출금</h1>
+        {exchange && (
+          <SegmentedControl
+            label="거래소"
+            tone="brand"
+            fullWidth
+            size={isNarrow ? "lg" : "default"}
+            className={cn("shrink-0 bg-card", !isNarrow && "w-full max-w-[380px] rounded-[20px]")}
+            itemClassName={isNarrow ? "px-0" : "h-10 rounded-[15px] px-0 text-[15px] tracking-[-0.02em]"}
+            items={exchanges.map(({ key, name }) => ({ value: key, label: name }))}
+            value={exchange.key}
+            onChange={(key) => setSearchParams({ exchange: key })}
           />
-          <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-card shadow-card-active animate-in slide-in-from-bottom duration-300">
-            <div className="mx-auto my-2 h-1 w-10 rounded-full bg-border" />
-            <WalletAssetDetail
-              coin={selectedCoin}
-              baseCurrency={wallet.baseCurrency}
-              onClose={() => setSelectedCoin(null)}
-              onTransfer={handleTransfer}
-              canTransfer={canTransferSelectedCoin}
-            />
-            <div className="px-4 pb-6">
-              <TransferHistoryPanel
-                exchangeId={wallet.exchangeId}
-                exchanges={walletList}
-                records={transfers}
-                assetFilter={selectedCoin.coinSymbol}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Transfer Modal */}
-      {transferCoin && wallet && (
-        <TransferModal
-          isOpen
-          onClose={() => setTransferCoin(null)}
-          onSuccess={() => { void loadWalletData(); }}
-          coin={transferCoin}
-          baseCurrency={wallet.baseCurrency}
-          fromWalletId={wallet.walletId}
-          destinations={transferDestinations}
-        />
-      )}
+        )}
+        {renderContent()}
+      </main>
     </AppShell>
   );
 }
