@@ -15,6 +15,7 @@ import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
 import '../../core/widgets/amount_field.dart';
 import '../../core/widgets/exchange_segment.dart';
+import '../../core/widgets/result_notice.dart';
 import '../../models/enums.dart';
 import '../../models/order.dart';
 import 'market_controller.dart';
@@ -641,40 +642,17 @@ class _PlacedNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colors = context.tryptoColors;
     final isFilled = order.status == OrderStatus.filled;
     final price = order.filledPrice ?? order.price ?? 0;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.primarySoft,
-        borderRadius: BorderRadius.circular(TryptoRadius.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${order.side == Side.buy ? '매수' : '매도'} 주문이 '
-            '${isFilled ? '체결' : '등록'}되었습니다.',
-            style: textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.onPrimarySoft,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${_input.format(order.quantity)} $symbol, '
-            '${isFilled ? '체결가' : '지정가'} ${_input.format(price)} '
-            '$baseCurrency',
-            style: textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w500,
-              color: colors.onPrimarySoft,
-            ),
-          ),
-        ],
-      ),
+    return ResultNotice(
+      title:
+          '${order.side == Side.buy ? '매수' : '매도'} 주문이 '
+          '${isFilled ? '체결' : '등록'}되었습니다.',
+      detail:
+          '${_input.format(order.quantity)} $symbol, '
+          '${isFilled ? '체결가' : '지정가'} ${_input.format(price)} '
+          '$baseCurrency',
     );
   }
 }

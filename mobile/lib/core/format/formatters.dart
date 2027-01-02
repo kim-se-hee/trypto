@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../json/decimal_x.dart';
+
 /// 웹 `frontend/src/lib/formatters.ts` 의 이식본(사양서 §8.5). 모든 화면은 이 파일의 함수만 쓴다.
 ///
 /// 로케일을 `en_US` 로 못 박는다. 여기 쓰는 패턴은 전부 숫자와 구분자뿐이라 ko-KR 과 출력이
@@ -105,10 +107,30 @@ String formatFiatEstimate(double value, String baseCurrency) =>
 
 /// 코인 수량. 조건은 절댓값이 아니라 원본 값 기준이라 음수는 마지막 분기로 떨어진다. §8.5.6
 String formatQuantity(double quantity) {
-  if (quantity >= 1000000) return _int0.format(quantity);
-  if (quantity >= 1000) return _fix2.format(quantity);
-  if (quantity >= 1) return _fix4.format(quantity);
-  return _f4to8.format(quantity);
+  final shown = _floorQuantity(quantity);
+  if (quantity >= 1000000) return _int0.format(shown);
+  if (quantity >= 1000) return _fix2.format(shown);
+  if (quantity >= 1) return _fix4.format(shown);
+  return _f4to8.format(shown);
+}
+
+/// 코인 수량에서 끝에 붙는 0 을 뺀 것. 14.5 · 0.0612 · 1,850
+String formatQuantityTrimmed(double quantity) => _upto8.format(quantity);
+
+/// 목록의 좁은 칸에 적는 코인 수량. 12,345,678 · 1,850.25 · 14.5
+String formatQuantityShort(double quantity) =>
+    _upto8.format(_floorQuantity(quantity));
+
+/// 수가 커질수록 소수를 줄이고, 실제보다 많아 보이지 않게 내림한 수량.
+double _floorQuantity(double quantity) {
+  final digits = quantity >= 1000000
+      ? 0
+      : quantity >= 1000
+      ? 2
+      : quantity >= 1
+      ? 4
+      : 8;
+  return quantity.dec.floor(scale: digits).toDouble();
 }
 
 /// 가격. **통화 기호를 붙이지 않는다**. §8.5.7
@@ -182,11 +204,14 @@ String formatVolume(double volume, String baseCurrency) {
 /// 변동률. 입력은 비율이다(0.0234 = 2.34%).
 String formatChangeRate(double rate) => formatProfitPercent(rate * 100);
 
+/// 화면에 적히는 자리까지 반올림한 퍼센트. 0.00% 로 적히는 값에 부호나 색이 붙지 않게 먼저 다듬는다.
+double roundPercent(double percent) =>
+    double.parse(percent.toStringAsFixed(2));
+
 /// 수익률. **입력은 퍼센트 값 그 자체다**(12.34 → `+12.34%`). 티커 [formatChangeRate] 의 입력이
 /// 비율(0.0234)인 것과 단위가 다르다(사양서 §1.8-5). 랭킹·복기가 이 함수를 쓴다.
-/// 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
 String formatProfitPercent(double percent) {
-  final shown = double.parse(percent.toStringAsFixed(2));
+  final shown = roundPercent(percent);
   return withSign(shown, '${shown.abs().toStringAsFixed(2)}%');
 }
 

@@ -48,12 +48,13 @@ class TransferCoinResponse {
 /// `GET /api/wallets/{walletId}/transfers` 의 항목.
 ///
 /// [type] 은 **조회자 지갑 기준**으로 서버가 계산한다(출발 지갑이면 `WITHDRAW`, 아니면 `DEPOSIT`).
-/// 응답에 상대 지갑·거래소 정보는 없다. 송금은 동기 완료라 `completedAt == createdAt` 이다.
+/// 송금은 동기 완료라 `completedAt == createdAt` 이다.
 @JsonSerializable(createToJson: false)
 class TransferHistoryItem {
   const TransferHistoryItem({
     required this.transferId,
     required this.type,
+    required this.counterpartWalletId,
     required this.coinId,
     required this.coinSymbol,
     required this.amount,
@@ -69,6 +70,9 @@ class TransferHistoryItem {
 
   @JsonKey(unknownEnumValue: TransferType.unknown)
   final TransferType type;
+
+  /// 출금이면 받은 지갑, 입금이면 보낸 지갑.
+  final int counterpartWalletId;
 
   final int coinId;
   final String coinSymbol;

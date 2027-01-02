@@ -82,7 +82,7 @@ export function RoundProvider({ children }: { children: ReactNode }) {
   }, [activeRound]);
 
   const isCoinListed = useCallback(
-    (exchangeId: number, coinId: number): boolean => listedCoinIds.get(exchangeId)?.has(coinId) ?? false,
+    (exchangeId: number, coinId: number): boolean | null => listedCoinIds.get(exchangeId)?.has(coinId) ?? null,
     [listedCoinIds],
   );
 

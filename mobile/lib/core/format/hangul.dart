@@ -70,6 +70,15 @@ String toJamo(String text) {
   return buffer.toString();
 }
 
+/// 받침에 맞춰 '로' 나 '으로' 를 붙인다. 업비트로 · 빗썸으로
+String withDirection(String name) {
+  final last = name.isEmpty ? 0 : name.runes.last;
+  final jong = _isSyllable(last)
+      ? _jongsungTable[(last - _hangulFirst) % _jongsungCount]
+      : '';
+  return '$name${jong.isEmpty || jong == 'ㄹ' ? '로' : '으로'}';
+}
+
 /// 자음만으로 이루어진 질의인가. 참이면 초성 검색 경로를 탄다.
 bool isChosungQuery(String text) => _consonantsOnly.hasMatch(text);
 

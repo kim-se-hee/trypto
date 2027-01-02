@@ -107,18 +107,34 @@ void main() {
 
   group('formatQuantity (§8.5.6)', () {
     const cases = <(double, String)>[
-      (1234567.89, '1,234,568'),
+      (1234567.89, '1,234,567'),
       (1234.5, '1,234.50'),
       (1.5, '1.5000'),
-      (12.345678, '12.3457'),
+      (12.345678, '12.3456'),
       (0.5, '0.5000'),
-      (0.000012345678, '0.00001235'),
+      (16.00925306, '16.0092'),
+      (0.000012345678, '0.00001234'),
       (0, '0.0000'),
       (-5, '-5.0000'), // 음수는 마지막 분기로 떨어진다
     ];
     for (final (input, expected) in cases) {
       test('$input → $expected', () => expect(formatQuantity(input), expected));
     }
+  });
+
+  test('formatQuantityTrimmed 는 끝에 붙는 0 을 뺀다', () {
+    expect(formatQuantityTrimmed(14.5), '14.5');
+    expect(formatQuantityTrimmed(0.0612), '0.0612');
+    expect(formatQuantityTrimmed(1850), '1,850');
+    expect(formatQuantityTrimmed(0.00000001), '0.00000001');
+  });
+
+  test('formatQuantityShort 는 큰 수일수록 소수를 줄이고 내림한다', () {
+    expect(formatQuantityShort(12345678.9), '12,345,678');
+    expect(formatQuantityShort(1850.259), '1,850.25');
+    expect(formatQuantityShort(14.5), '14.5');
+    expect(formatQuantityShort(1.99999), '1.9999');
+    expect(formatQuantityShort(0.12345678), '0.12345678');
   });
 
   group('formatPrice (§8.5.7)', () {

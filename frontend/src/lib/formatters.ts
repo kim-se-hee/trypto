@@ -3,6 +3,8 @@
  * 모든 페이지에서 이 파일의 함수만 사용한다.
  */
 
+import { floorTo, quantityDigits } from "@/lib/order-format";
+
 // ── KRW 약어 (억/만원, 단위 포함 — 라운드 설정값·안내 문구 전용.
 //    만원 미만을 반올림하므로 잔고·자산 표시에는 쓰지 않는다) ──
 
@@ -63,11 +65,13 @@ export function formatFiatEstimate(value: number, baseCurrency: string): string 
 
 // ── 코인 수량 포맷 ──────────────────────────────────────────
 
+/** 코인 수량. 실제보다 많아 보이지 않도록 내림한다. 1,234,567 · 1,850.25 · 14.5000 */
 export function formatQuantity(quantity: number): string {
-  if (quantity >= 1_000_000) return quantity.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  if (quantity >= 1_000) return quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (quantity >= 1) return quantity.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-  return quantity.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 8 });
+  const digits = quantityDigits(quantity);
+  return floorTo(quantity, digits).toLocaleString("en-US", {
+    minimumFractionDigits: Math.min(digits, 4),
+    maximumFractionDigits: digits,
+  });
 }
 
 // ── 가격 포맷 (통화 기호 포함, 정밀도 자동) ──────────────────
@@ -127,10 +131,14 @@ export function formatChangeRate(rate: number): string {
   return formatProfitPercent(rate * 100);
 }
 
+/** 화면에 적히는 자리까지 반올림한 퍼센트. 0.00% 로 적히는 값에 부호나 색이 붙지 않게 먼저 다듬는다. */
+export function roundPercent(percent: number): number {
+  return Number(percent.toFixed(2));
+}
+
 /** 수익률. 등락률과 달리 퍼센트 값 그대로 받는다. 12.34 → +12.34% */
 export function formatProfitPercent(percent: number): string {
-  // 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
-  const shown = Number(percent.toFixed(2));
+  const shown = roundPercent(percent);
   return withSign(shown, `${Math.abs(shown).toFixed(2)}%`);
 }
 

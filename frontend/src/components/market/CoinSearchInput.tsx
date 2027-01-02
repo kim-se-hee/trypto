@@ -1,18 +1,26 @@
 import { Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface CoinSearchInputProps {
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
 }
 
-export function CoinSearchInput({ value, onChange }: CoinSearchInputProps) {
+export function CoinSearchInput({
+  value,
+  onChange,
+  placeholder = "이름, 심볼, 초성",
+  className,
+}: CoinSearchInputProps) {
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className={cn("relative min-w-0 flex-1", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={2.6} />
       <input
         type="text"
         aria-label="코인 검색"
-        placeholder="이름, 심볼, 초성"
+        placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

@@ -1,7 +1,8 @@
 import coinStacks from "@/assets/images/coin-stacks.webp";
 import { ChangeRateBadge } from "@/components/market/ChangeRateBadge";
 import { ProfitText } from "@/components/portfolio/ProfitText";
-import { formatChangeRate, formatCurrency, formatCurrencyCompact, formatProfit } from "@/lib/formatters";
+import { ProfitRateText } from "@/components/ranking/ProfitRateText";
+import { formatCurrency, formatCurrencyCompact, formatProfit } from "@/lib/formatters";
 import { summarize } from "@/lib/portfolio";
 import type { Portfolio } from "@/lib/types/portfolio";
 
@@ -65,11 +66,7 @@ export function AssetSummaryCard({ portfolio, compact = false }: AssetSummaryCar
     },
     {
       label: "수익률",
-      value: (
-        <ProfitText value={summary.profitLoss} baseCurrency={baseCurrency}>
-          {formatChangeRate(summary.profitRate)}
-        </ProfitText>
-      ),
+      value: <ProfitRateText percent={summary.profitRate * 100} />,
     },
     ...amounts,
   ];

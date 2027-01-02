@@ -13,12 +13,35 @@ export function floorTo(value: number, digits: number): number {
   return rounded > value ? Number((rounded - 10 ** -digits).toFixed(digits)) : rounded;
 }
 
+/** 코인 수량끼리 더하고 뺀 값에서 실수 오차를 없앤다. 0.7 + 0.1 은 0.7999999999999999 로 나온다. */
+export function roundQuantity(value: number): number {
+  return Number(value.toFixed(QUANTITY_SCALE));
+}
+
 /** 코인 수량. 실제보다 많아 보이지 않도록 내림해서 8자리까지 적는다. */
 export function formatQuantity8(value: number): string {
   return floorTo(value, QUANTITY_SCALE).toLocaleString("ko-KR", {
     minimumFractionDigits: QUANTITY_SCALE,
     maximumFractionDigits: QUANTITY_SCALE,
   });
+}
+
+/** 코인 수량에서 끝에 붙는 0 을 뺀 것. 14.5 · 0.0612 · 1,850 */
+export function formatQuantityTrimmed(value: number): string {
+  return floorTo(value, QUANTITY_SCALE).toLocaleString("ko-KR", { maximumFractionDigits: QUANTITY_SCALE });
+}
+
+/** 목록에 적는 코인 수량의 소수 자릿수. 수가 커질수록 줄인다. */
+export function quantityDigits(value: number): number {
+  if (value >= 1_000_000) return 0;
+  if (value >= 1_000) return 2;
+  return value >= 1 ? 4 : QUANTITY_SCALE;
+}
+
+/** 목록의 좁은 칸에 적는 코인 수량. 12,345,678 · 1,850.25 · 14.5 */
+export function formatQuantityShort(value: number): string {
+  const digits = quantityDigits(value);
+  return floorTo(value, digits).toLocaleString("ko-KR", { maximumFractionDigits: digits });
 }
 
 /** 주문 총액과 주문 가능 금액. */
