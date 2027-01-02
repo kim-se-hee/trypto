@@ -1,450 +1,238 @@
-import 'package:fl_chart/fl_chart.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/format/formatters.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/trypto_colors.dart';
-import '../../core/widgets/numeric_text.dart';
-import '../../models/enums.dart';
 import '../../models/regret.dart';
-import 'regret_simulation.dart';
+import 'regret_chart_scale.dart';
 
-/// BTC 홀드 벤치마크 색(사양서 §6.4.3). 팔레트에 없는 브랜드 색이라 여기서만 쓴다.
-const Color btcHoldColor = Color(0xFFF7931A);
+const double _height = 236;
+const double _left = 46;
+const double _right = 4;
+const double _bottom = 26;
 
-const int _kMinSnapshots = 2;
+/// 고른 날짜표 하나가 차지하는 폭.
+const double _pickedDateWidth = 46;
 
 final DateFormat _monthDay = DateFormat('M/d', 'en_US');
-final DateFormat _yearMonth = DateFormat('yyyy.MM', 'en_US');
-final DateFormat _fullDate = DateFormat('yyyy-MM-dd', 'en_US');
 
-/// 자산 곡선 3선 + 위반 마커. 모델 `RegretChart` 와 이름이 겹치지 않게 `RegretAssetChart` 다.
+@immutable
+class _Series {
+  const _Series({
+    required this.label,
+    required this.values,
+    required this.color,
+    this.isDotted = false,
+  });
+
+  final String label;
+  final List<double> values;
+  final Color color;
+  final bool isDotted;
+}
+
+/// 실제 자산과 원칙을 지켰을 때의 자산을 겹쳐 그린다. 둘 사이가 어겨서 잃은 돈이다.
 ///
-/// 마우스 호버가 없으므로 드래그 크로스헤어로 대체하고, 값은 차트 위 툴팁이 아니라 **차트 아래
-/// 고정 패널**에 내린다(사양서 §6.6.2-2).
-class RegretAssetChart extends StatefulWidget {
-  const RegretAssetChart({
+/// 그래프를 누르거나 옆으로 끌면 그날의 금액을 아래에 적는다.
+class RegretChartCard extends StatefulWidget {
+  const RegretChartCard({
     super.key,
     required this.chart,
-    required this.enabledRules,
-    required this.btcEnabled,
-    required this.violations,
+    required this.ruleFollowed,
+    required this.isBtcHoldVisible,
   });
 
   final RegretChart chart;
-  final Set<RuleType> enabledRules;
-  final bool btcEnabled;
 
-  /// 규칙 토글 곡선은 리포트의 위반 거래에서 켜 둔 규칙 몫만 골라 누적해 그린다.
-  final List<ViolationDetail> violations;
+  /// 원칙을 지켰을 때의 자산. 견주어 볼 원칙이 없으면 null.
+  final List<double>? ruleFollowed;
+  final bool isBtcHoldVisible;
 
   @override
-  State<RegretAssetChart> createState() => _RegretAssetChartState();
+  State<RegretChartCard> createState() => _RegretChartCardState();
 }
 
-class _RegretAssetChartState extends State<RegretAssetChart> {
-  int? _touchedIndex;
+class _RegretChartCardState extends State<RegretChartCard> {
+  int? _picked;
 
   @override
   Widget build(BuildContext context) {
     final history = widget.chart.assetHistory;
-    if (history.length < _kMinSnapshots) {
-      return const _EmptyChart();
-    }
 
-    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 22, 18, 19),
+        child: history.length < 2
+            ? const _NotEnoughHistory()
+            : _chart(context, history),
+      ),
+    );
+  }
+
+  Widget _chart(BuildContext context, List<AssetHistoryPoint> history) {
     final colors = context.tryptoColors;
-    // 라운드에 속한 거래소를 합친 곡선이라 통화는 언제나 원화다.
-    const currency = roundCurrency;
+    final ruleFollowed = widget.ruleFollowed;
+    final last = history.length - 1;
+    final picked = _picked == null ? null : math.min(_picked!, last);
+    final shown = picked ?? last;
 
     final actual = [for (final point in history) point.actualAsset];
-    final simulation = simulationLine(
-      history,
-      widget.enabledRules,
-      widget.violations,
-      widget.chart.charges,
-    );
-    final btcHold = [for (final point in history) point.btcHoldAsset];
-    final showSimulation = widget.enabledRules.isNotEmpty;
-
-    final range = chartYRange([
-      actual,
-      if (showSimulation) simulation,
-      if (widget.btcEnabled) btcHold,
-    ]);
-
-    // 마커는 문자열이 아니라 날짜로 매칭한다(사양서 §6.4.3).
-    final markerIndexes = _markerIndexes(history, widget.chart.violationMarkers);
-    final interval = labelTickInterval(widget.chart.totalDays);
-    final index = _touchedIndex;
+    final series = [
+      if (ruleFollowed != null)
+        _Series(
+          label: '규칙 준수 시',
+          values: ruleFollowed,
+          color: colors.lineFollowed,
+        ),
+      _Series(label: '실제', values: actual, color: colors.lineActual),
+      if (widget.isBtcHoldVisible)
+        _Series(
+          label: 'BTC 홀드',
+          values: [for (final point in history) point.btcHoldAsset],
+          color: colors.subtleForeground,
+          isDotted: true,
+        ),
+    ];
+    final violationDates = {
+      for (final marker in widget.chart.violationMarkers) marker.snapshotDate,
+    };
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 220,
-          child: LineChart(
-            LineChartData(
-              minX: 0,
-              maxX: (history.length - 1).toDouble(),
-              minY: range.min,
-              maxY: range.max,
-              clipData: const FlClipData.all(),
-              gridData: FlGridData(
-                drawVerticalLine: false,
-                horizontalInterval: (range.max - range.min) / 4,
-                getDrawingHorizontalLine: (value) =>
-                    FlLine(color: context.tryptoColors.border, strokeWidth: 1),
-              ),
-              borderData: FlBorderData(show: false),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(),
-                rightTitles: const AxisTitles(),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 52,
-                    interval: (range.max - range.min) / 4,
-                    getTitlesWidget: (value, meta) => Padding(
-                      padding: const EdgeInsets.only(right: TryptoSpacing.xs),
-                      child: NumericText(
-                        formatCurrencyShort(value, currency),
-                        size: 10,
-                        weight: FontWeight.w500,
-                        color: theme.colorScheme.onSurfaceVariant,
-                        textAlign: TextAlign.right,
-                      ),
-                    ),
-                  ),
-                ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 24,
-                    interval: 1,
-                    getTitlesWidget: (value, meta) {
-                      final i = value.round();
-                      if (i < 0 || i >= history.length) {
-                        return const SizedBox.shrink();
-                      }
-                      // 마지막 날짜는 직전 라벨과 충분히 떨어졌을 때만 덧붙인다(§6.4.2).
-                      final last = history.length - 1;
-                      final isTick = i % interval == 0;
-                      final isTail =
-                          i == last && last % interval > interval / 2;
-                      if (!isTick && !isTail) return const SizedBox.shrink();
-                      return Text(
-                        _axisLabel(
-                          history[i].snapshotDate,
-                          widget.chart.totalDays,
-                        ),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      );
+        Semantics(
+          label:
+              '${_monthDay.format(history.first.snapshotDate)}부터 '
+              '${_monthDay.format(history.last.snapshotDate)}까지의 자산 그래프',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              void pick(Offset position) {
+                final width = constraints.maxWidth - _left - _right;
+                final index = ((position.dx - _left) / width * last).round();
+                setState(() => _picked = index.clamp(0, last));
+              }
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (details) => pick(details.localPosition),
+                onHorizontalDragStart: (details) => pick(details.localPosition),
+                onHorizontalDragUpdate: (details) =>
+                    pick(details.localPosition),
+                child: CustomPaint(
+                  size: Size(constraints.maxWidth, _height),
+                  painter: _ChartPainter(
+                    dates: [for (final point in history) point.snapshotDate],
+                    series: series,
+                    band: ruleFollowed == null
+                        ? const []
+                        : lostBand(actual, ruleFollowed),
+                    actual: actual,
+                    violations: {
+                      for (var i = 0; i <= last; i++)
+                        if (violationDates.contains(history[i].snapshotDate)) i,
                     },
+                    picked: picked,
+                    colors: colors,
                   ),
                 ),
-              ),
-              lineTouchData: LineTouchData(
-                touchSpotThreshold: 24,
-                touchCallback: (event, response) {
-                  final spot = response?.lineBarSpots?.firstOrNull;
-                  if (spot == null) return;
-                  if (spot.spotIndex == _touchedIndex) return;
-                  setState(() => _touchedIndex = spot.spotIndex);
-                },
-                // 툴팁 상자를 그리지 않는다. 값은 아래 패널이 보여주고, 여기서는 세로 지시선과
-                // 강조 점만 남긴다.
-                touchTooltipData: LineTouchTooltipData(
-                  getTooltipItems: (spots) => [for (final _ in spots) null],
-                ),
-                getTouchedSpotIndicator: (barData, indexes) => [
-                  for (final _ in indexes)
-                    TouchedSpotIndicatorData(
-                      FlLine(
-                        color: context.tryptoColors.mutedForeground,
-                        strokeWidth: 1,
-                        dashArray: const [4, 3],
-                      ),
-                      FlDotData(
-                        getDotPainter: (spot, percent, bar, index) =>
-                            FlDotCirclePainter(
-                              radius: 4,
-                              color: bar.color ?? theme.colorScheme.primary,
-                              strokeColor: context.tryptoColors.card,
-                              strokeWidth: 1.5,
-                            ),
-                      ),
-                    ),
-                ],
-              ),
-              lineBarsData: [
-                _line(actual, theme.colorScheme.primary, 2.2),
-                if (showSimulation)
-                  _line(
-                    simulation,
-                    colors.negative,
-                    1.8,
-                    dashArray: const [6, 4],
-                  ),
-                if (widget.btcEnabled)
-                  _line(
-                    btcHold,
-                    btcHoldColor.withValues(alpha: 0.5),
-                    1.5,
-                  ),
-                _markers(actual, markerIndexes, colors.negative),
-              ],
-            ),
+              );
+            },
           ),
         ),
-        const SizedBox(height: TryptoSpacing.md),
-        _ValuePanel(
-          date: history[index ?? history.length - 1].snapshotDate,
-          actual: actual[index ?? actual.length - 1],
-          simulation: showSimulation
-              ? simulation[index ?? simulation.length - 1]
-              : null,
-          btcHold: widget.btcEnabled
-              ? btcHold[index ?? btcHold.length - 1]
-              : null,
-          violated: markerIndexes.contains(index ?? history.length - 1),
-          currency: currency,
-          touched: index != null,
-        ),
-        const SizedBox(height: TryptoSpacing.sm),
-        _Legend(
-          showSimulation: showSimulation,
-          showBtcHold: widget.btcEnabled,
-        ),
-      ],
-    );
-  }
-
-  LineChartBarData _line(
-    List<double> values,
-    Color color,
-    double width, {
-    List<int>? dashArray,
-  }) {
-    return LineChartBarData(
-      spots: [
-        for (var i = 0; i < values.length; i++)
-          FlSpot(i.toDouble(), values[i]),
-      ],
-      color: color,
-      barWidth: width,
-      dashArray: dashArray,
-      isCurved: false,
-      dotData: const FlDotData(show: false),
-    );
-  }
-
-  /// 위반 마커는 선을 그리지 않는 별도 시리즈다 — 점만 남긴다(사양서 §6.4.3).
-  LineChartBarData _markers(
-    List<double> actual,
-    Set<int> indexes,
-    Color color,
-  ) {
-    return LineChartBarData(
-      spots: [
-        for (var i = 0; i < actual.length; i++)
-          FlSpot(i.toDouble(), actual[i]),
-      ],
-      color: Colors.transparent,
-      barWidth: 0,
-      dotData: FlDotData(
-        checkToShowDot: (spot, bar) => indexes.contains(spot.x.round()),
-        getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
-          radius: 3,
-          color: color,
-          strokeColor: context.tryptoColors.card,
-          strokeWidth: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
-Set<int> _markerIndexes(
-  List<AssetHistoryPoint> history,
-  List<ViolationMarker> markers,
-) {
-  final byDate = <DateTime, int>{
-    for (var i = 0; i < history.length; i++) history[i].snapshotDate: i,
-  };
-  return {
-    for (final marker in markers)
-      if (byDate[marker.snapshotDate] != null) byDate[marker.snapshotDate]!,
-  };
-}
-
-String _axisLabel(DateTime date, int totalDays) =>
-    totalDays <= 180 ? _monthDay.format(date) : _yearMonth.format(date);
-
-/// 차트 아래 고정 값 패널. 손가락이 차트를 가려도 값이 보인다.
-class _ValuePanel extends StatelessWidget {
-  const _ValuePanel({
-    required this.date,
-    required this.actual,
-    required this.simulation,
-    required this.btcHold,
-    required this.violated,
-    required this.currency,
-    required this.touched,
-  });
-
-  final DateTime date;
-  final double actual;
-  final double? simulation;
-  final double? btcHold;
-  final bool violated;
-  final String currency;
-  final bool touched;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.tryptoColors;
-    final simulation = this.simulation;
-    final btcHold = this.btcHold;
-
-    return Container(
-      padding: const EdgeInsets.all(TryptoSpacing.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(TryptoRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                _fullDate.format(date),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const Spacer(),
-              if (violated)
-                // 마커는 그날 원칙을 어겼다는 사실만 알린다. 어떤 원칙을 얼마나 어겼는지는
-                // 아래 위반 거래 목록이 맡는다.
-                Text(
-                  '규칙 위반',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.negative,
-                  ),
-                )
-              else if (!touched)
-                Text(
-                  '차트를 드래그해 날짜별 값을 봅니다',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
+        const SizedBox(height: 14),
+        for (final item in series)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: _ValueRow(series: item, value: item.values[shown]),
           ),
-          const SizedBox(height: TryptoSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _ValueCell(
-                  label: '실제',
-                  value: formatCurrencyShort(actual, currency),
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-              if (simulation != null)
-                Expanded(
-                  child: _ValueCell(
-                    label: '규칙 준수',
-                    value: formatCurrencyShort(simulation, currency),
-                    color: colors.negative,
-                  ),
-                ),
-              if (btcHold != null)
-                Expanded(
-                  child: _ValueCell(
-                    label: 'BTC 홀드',
-                    value: formatCurrencyShort(btcHold, currency),
-                    color: btcHoldColor,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ValueCell extends StatelessWidget {
-  const _ValueCell({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+        const SizedBox(height: 5),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
           children: [
-            Container(
-              width: 8,
-              height: 2,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(TryptoRadius.xs),
-              ),
+            _LegendItem(
+              label: '원칙을 어긴 날',
+              color: colors.negative,
+              width: 11,
+              height: 11,
+              radius: 6,
             ),
-            const SizedBox(width: TryptoSpacing.xs),
-            Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            if (ruleFollowed != null)
+              _LegendItem(
+                label: '어겨서 잃은 돈',
+                color: colors.highlight,
+                width: 22,
+                height: 12,
+                radius: 5,
               ),
-            ),
           ],
         ),
-        const SizedBox(height: 2),
-        NumericText(value, size: 13),
       ],
     );
   }
 }
 
-class _Legend extends StatelessWidget {
-  const _Legend({required this.showSimulation, required this.showBtcHold});
+/// 선을 그리려면 적어도 이틀 치 기록이 있어야 한다.
+class _NotEnoughHistory extends StatelessWidget {
+  const _NotEnoughHistory();
 
-  final bool showSimulation;
-  final bool showBtcHold;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 200,
+    child: Center(
+      child: Text(
+        '그래프는 이틀 치 기록이 모이면 그려집니다.',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: context.tryptoColors.mutedForeground,
+        ),
+      ),
+    ),
+  );
+}
+
+class _ValueRow extends StatelessWidget {
+  const _ValueRow({required this.series, required this.value});
+
+  final _Series series;
+  final double value;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.tryptoColors;
+    final textTheme = Theme.of(context).textTheme;
 
-    return Wrap(
-      spacing: TryptoSpacing.md,
-      runSpacing: TryptoSpacing.xs,
+    return Row(
       children: [
-        _LegendItem(color: theme.colorScheme.primary, label: '실제'),
-        if (showSimulation)
-          _LegendItem(color: colors.negative, label: '규칙 준수 시뮬레이션', dashed: true),
-        if (showBtcHold) const _LegendItem(color: btcHoldColor, label: 'BTC 홀드'),
-        _LegendItem(color: colors.negative, label: '위반 지점', dot: true),
+        CustomPaint(
+          size: const Size(18, 4),
+          painter: _LineSamplePainter(series),
+        ),
+        const SizedBox(width: 9),
+        Text(
+          series.label,
+          style: textTheme.bodyMedium?.copyWith(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: context.tryptoColors.mutedForeground,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            formatCurrency(value, roundCurrency),
+            textAlign: TextAlign.right,
+            style: textTheme.labelLarge?.copyWith(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -452,106 +240,228 @@ class _Legend extends StatelessWidget {
 
 class _LegendItem extends StatelessWidget {
   const _LegendItem({
-    required this.color,
     required this.label,
-    this.dashed = false,
-    this.dot = false,
+    required this.color,
+    required this.width,
+    required this.height,
+    required this.radius,
   });
 
-  final Color color;
   final String label;
-  final bool dashed;
-  final bool dot;
+  final Color color;
+  final double width;
+  final double height;
+  final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (dot)
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          )
-        else
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < (dashed ? 2 : 1); i++) ...[
-                if (i > 0) const SizedBox(width: 2),
-                Container(width: dashed ? 5 : 12, height: 2, color: color),
-              ],
-            ],
-          ),
-        const SizedBox(width: TryptoSpacing.xs),
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 스냅샷이 2개 미만이면 선을 그릴 수 없다. **스켈레톤을 쓰지 않는다** — 빈 상태를 로딩으로
-/// 오인시킨다(사양서 §6.6.2-8).
-class _EmptyChart extends StatelessWidget {
-  const _EmptyChart();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return SizedBox(
-      height: 220,
-      child: CustomPaint(
-        painter: _DashedGridPainter(context.tryptoColors.border),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(TryptoSpacing.lg),
-            child: Text(
-              '복기 리포트는 매일 밤 집계됩니다.\n내일 다시 확인해 주세요.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(radius),
         ),
       ),
-    );
+      const SizedBox(width: 7),
+      Text(
+        label,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: context.tryptoColors.mutedForeground,
+        ),
+      ),
+    ],
+  );
+}
+
+Paint _stroke(Color color, double width) => Paint()
+  ..color = color
+  ..strokeWidth = width
+  ..style = PaintingStyle.stroke
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+/// [path] 를 [gap] 마다 점으로 찍는다.
+void _drawDotted(Canvas canvas, Path path, Paint paint, double gap) {
+  final dot = Paint()..color = paint.color;
+  for (final metric in path.computeMetrics()) {
+    for (var at = 0.0; at <= metric.length; at += gap) {
+      final tangent = metric.getTangentForOffset(at);
+      if (tangent == null) continue;
+      canvas.drawCircle(tangent.position, paint.strokeWidth / 2, dot);
+    }
   }
 }
 
-class _DashedGridPainter extends CustomPainter {
-  const _DashedGridPainter(this.color);
+class _LineSamplePainter extends CustomPainter {
+  const _LineSamplePainter(this.series);
 
-  final Color color;
+  final _Series series;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-
-    for (var line = 0; line < 5; line++) {
-      final y = size.height * line / 4;
-      for (var x = 0.0; x < size.width; x += 8) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset((x + 4).clamp(0, size.width), y),
-          paint,
-        );
-      }
+    final y = size.height / 2;
+    final paint = _stroke(series.color, series.isDotted ? 2.5 : 3.5);
+    if (series.isDotted) {
+      final path = Path()
+        ..moveTo(3, y)
+        ..lineTo(size.width - 3, y);
+      _drawDotted(canvas, path, paint, 5.5);
+    } else {
+      canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), paint);
     }
   }
 
   @override
-  bool shouldRepaint(_DashedGridPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(_LineSamplePainter oldDelegate) =>
+      oldDelegate.series.color != series.color;
+}
+
+class _ChartPainter extends CustomPainter {
+  const _ChartPainter({
+    required this.dates,
+    required this.series,
+    required this.band,
+    required this.actual,
+    required this.violations,
+    required this.picked,
+    required this.colors,
+  });
+
+  final List<DateTime> dates;
+  final List<_Series> series;
+  final List<({double index, double top, double bottom})> band;
+  final List<double> actual;
+
+  /// 원칙을 어긴 날이 몇 번째인지.
+  final Set<int> violations;
+  final int? picked;
+  final TryptoColors colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final last = dates.length - 1;
+    final plotWidth = size.width - _left - _right;
+    final plotHeight = size.height - _bottom;
+    final scale = valueScale([for (final item in series) item.values]);
+
+    double x(num index) => _left + index / last * plotWidth;
+    double y(double value) =>
+        (scale.max - value) / (scale.max - scale.min) * plotHeight;
+
+    final grid = _stroke(colors.divider, 1.5);
+    for (final tick in scale.ticks) {
+      final path = Path()
+        ..moveTo(_left, y(tick.value))
+        ..lineTo(_left + plotWidth, y(tick.value));
+      _drawDotted(canvas, path, grid, 8);
+      _drawText(canvas, tick.label, Offset(0, y(tick.value)), 0);
+    }
+
+    if (band.isNotEmpty) {
+      final area = Path()..moveTo(x(band.first.index), y(band.first.top));
+      for (final point in band.skip(1)) {
+        area.lineTo(x(point.index), y(point.top));
+      }
+      for (final point in band.reversed) {
+        area.lineTo(x(point.index), y(point.bottom));
+      }
+      final isLight = colors.brightness == Brightness.light;
+      canvas.drawPath(
+        area..close(),
+        Paint()
+          ..color = colors.highlight.withValues(alpha: isLight ? 0.45 : 0.6),
+      );
+    }
+
+    final picked = this.picked;
+    if (picked != null) {
+      canvas.drawLine(
+        Offset(x(picked), 0),
+        Offset(x(picked), plotHeight),
+        _stroke(colors.subtleForeground.withValues(alpha: 0.5), 1.5),
+      );
+    }
+
+    // 점선을 먼저 깔아 실제 자산 선을 가리지 않게 한다.
+    for (final item in [
+      ...series.where((item) => item.isDotted),
+      ...series.where((item) => !item.isDotted),
+    ]) {
+      final path = Path()..moveTo(x(0), y(item.values.first));
+      for (var i = 1; i <= last; i++) {
+        path.lineTo(x(i), y(item.values[i]));
+      }
+      if (item.isDotted) {
+        _drawDotted(canvas, path, _stroke(item.color, 2), 7);
+      } else {
+        canvas.drawPath(path, _stroke(item.color, 3));
+      }
+    }
+
+    for (final index in violations) {
+      final center = Offset(x(index), y(actual[index]));
+      canvas
+        ..drawCircle(center, 6, Paint()..color = colors.card)
+        ..drawCircle(center, 4, Paint()..color = colors.negative);
+    }
+
+    final dateY = size.height - 9;
+    for (final index in dateTicks(dates.length)) {
+      // 고른 날의 날짜표 밑에 깔리는 날짜는 적지 않는다.
+      if (picked != null && (x(index) - x(picked)).abs() < _pickedDateWidth) {
+        continue;
+      }
+      _drawText(
+        canvas,
+        _monthDay.format(dates[index]),
+        Offset(x(index), dateY),
+        index == 0 ? 0 : (index == last ? 1 : 0.5),
+      );
+    }
+    if (picked != null) {
+      _drawPickedDate(canvas, Offset(x(picked), dateY), size.width);
+    }
+  }
+
+  void _drawPickedDate(Canvas canvas, Offset center, double width) {
+    final text = _layout(
+      _monthDay.format(dates[picked!]),
+      colors.link,
+      FontWeight.w700,
+    );
+    final boxWidth = text.width + 16;
+    final left = (center.dx - boxWidth / 2).clamp(0.0, width - boxWidth);
+    final box = Rect.fromLTWH(left, center.dy - 10.5, boxWidth, 21);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(9)),
+      Paint()..color = colors.accent,
+    );
+    text.paint(canvas, Offset(left + 8, center.dy - text.height / 2));
+  }
+
+  /// [anchor] 가 글자의 세로 가운데에 오게 적는다. [align] 은 글자 폭의 어디가 [anchor] 에 닿는지다.
+  void _drawText(Canvas canvas, String value, Offset anchor, double align) {
+    final text = _layout(value, colors.subtleForeground, FontWeight.w500);
+    text.paint(
+      canvas,
+      Offset(anchor.dx - text.width * align, anchor.dy - text.height / 2),
+    );
+  }
+
+  TextPainter _layout(String value, Color color, FontWeight weight) =>
+      TextPainter(
+        text: TextSpan(
+          text: value,
+          style: TryptoText.numeric(size: 11.5, weight: weight, color: color),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+
+  @override
+  bool shouldRepaint(_ChartPainter oldDelegate) => true;
 }

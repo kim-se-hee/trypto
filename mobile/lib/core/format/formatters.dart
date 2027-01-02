@@ -17,7 +17,6 @@ final NumberFormat _f2to3 = NumberFormat('#,##0.00#', _locale);
 final NumberFormat _f3to8 = NumberFormat('#,##0.000#####', _locale);
 final NumberFormat _upto8 = NumberFormat('#,##0.########', _locale);
 final NumberFormat _int0 = NumberFormat('#,##0', _locale); // 소수 0
-final NumberFormat _upto2 = NumberFormat('#,##0.##', _locale); // 소수 0~2
 final NumberFormat _fix2 = NumberFormat('#,##0.00', _locale); // 소수 정확히 2
 final NumberFormat _fix4 = NumberFormat('#,##0.0000', _locale); // 소수 정확히 4
 final NumberFormat _f2to4 = NumberFormat('#,##0.00##', _locale); // 소수 2~4
@@ -47,8 +46,7 @@ String formatKRW(double value) {
 ///
 /// 1만 미만에서만 [formatKRW] 와 갈린다 — 부호 있는 원본 값을 반올림 없이 그대로 찍는다.
 ///
-/// 웹에서는 03a5c791 로 삭제되었다. 축약이 필요한 자리는 [formatCurrencyShort] 를 쓰고,
-/// 남은 호출부가 이관되면 제거한다.
+/// 웹에서는 03a5c791 로 삭제되었다. 남은 호출부가 이관되면 제거한다.
 String formatKRWCompact(double value) {
   final abs = value.abs();
   final sign = value < 0 ? '-' : '';
@@ -78,27 +76,6 @@ String formatCurrency(double value, String baseCurrency) {
 String formatCurrencyCompact(double value, String baseCurrency) {
   if (baseCurrency == 'USDT') return '\$${_fix2.format(value)}';
   return _int0.format(_jsRound(value));
-}
-
-/// 차트 축·툴팁처럼 폭이 좁은 자리 전용 축약.
-///
-/// [formatCurrency] 와 두 가지가 다르다 — 억과 만 사이에 공백이 없고, USDT 는 부호가
-/// `$` 앞에 온다(`-$1.2M`).
-String formatCurrencyShort(double value, String baseCurrency) {
-  final abs = value.abs();
-  final sign = value < 0 ? '-' : '';
-  if (baseCurrency == 'USDT') {
-    if (abs >= 1000000) return '$sign\$${(abs / 1000000).toStringAsFixed(1)}M';
-    if (abs >= 10000) return '$sign\$${(abs / 1000).toStringAsFixed(1)}K';
-    return '$sign\$${_upto2.format(abs)}';
-  }
-  if (abs < _man) return '$sign${_int0.format(abs.round())}';
-  final man = (abs / _man).round();
-  final eok = man ~/ 10000;
-  final rest = man % 10000;
-  if (eok == 0) return '$sign${_int0.format(man)}만';
-  if (rest > 0) return '$sign$eok억${_int0.format(rest)}만';
-  return '$sign$eok억';
 }
 
 /// 법정통화 환산 표시. §8.5.5

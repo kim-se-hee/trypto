@@ -1,15 +1,13 @@
+import { EXCHANGES } from "@/lib/types/coins";
 import { apiGet } from "./client";
 import { toFrontRuleType, type BackendRuleType } from "./mappers";
-import type { RuleType } from "@/lib/types/round";
 import type {
   AssetSnapshot,
   EmergencyCharge,
   RegretSummary,
-  RuleToggleItem,
-  ViolationMarker,
+  RuleImpact,
   ViolationTrade,
 } from "@/lib/types/regret";
-import { RULE_LABELS, RULE_COLORS } from "@/lib/types/regret";
 
 // ── 백엔드 응답 타입 ──────────────────────────────────
 
@@ -48,6 +46,8 @@ interface BackendViolationDetail {
 
 interface BackendRegretReportResponse {
   roundId: number;
+  /** 아직 집계한 적이 없으면 null */
+  analysisStart: string | null;
   totalViolationLoss: number;
   actualAsset: number;
   ruleFollowedAsset: number;
@@ -80,36 +80,20 @@ interface BackendRegretChartResponse {
 // ── 프론트 변환 결과 타입 ──────────────────────────────
 
 export interface RegretReportData {
+  /** 밤마다 도는 집계가 이 라운드를 한 번이라도 다뤘는지. 아니면 금액이 모두 0 으로 온다. */
+  isAggregated: boolean;
   summary: RegretSummary;
-  ruleToggles: RuleToggleItem[];
+  rules: RuleImpact[];
   violationTrades: ViolationTrade[];
 }
 
 export interface RegretChartData {
   snapshots: AssetSnapshot[];
   btcHoldValues: number[];
-  markers: ViolationMarker[];
-  totalDays: number;
+  /** 원칙을 어긴 날. yyyy-MM-dd */
+  violationDates: string[];
   /** 원칙 골라 보기가 배수를 다시 굴릴 때 필요하다. */
   emergencyCharges: EmergencyCharge[];
-}
-
-// ── 단위 매핑 ──────────────────────────────────────────
-
-const RULE_THRESHOLD_UNIT: Record<RuleType, string> = {
-  STOP_LOSS: "%",
-  TAKE_PROFIT: "%",
-  NO_CHASE_BUY: "%",
-  AVERAGING_LIMIT: "회",
-  OVERTRADE_LIMIT: "회",
-};
-
-// ── 날짜 포맷 ──────────────────────────────────────────
-
-function formatDateLabel(dateStr: string, totalDays: number): string {
-  const d = new Date(dateStr);
-  if (totalDays <= 180) return `${d.getMonth() + 1}/${d.getDate()}`;
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 // ── API 호출 + 변환 ──────────────────────────────────
@@ -130,45 +114,35 @@ export async function getRegretReport(
     totalViolations: data.totalViolations,
   };
 
-  const ruleToggles: RuleToggleItem[] = data.ruleImpacts.map((impact) => {
-    const ruleType = toFrontRuleType(impact.ruleType);
-    return {
-      ruleType,
-      label: RULE_LABELS[ruleType],
-      color: RULE_COLORS[ruleType],
-      thresholdValue: Number(impact.thresholdValue),
-      thresholdUnit: RULE_THRESHOLD_UNIT[ruleType],
-      violationCount: impact.violationCount,
-      totalLossAmount: Number(impact.totalLossAmount),
-    };
-  });
+  const rules: RuleImpact[] = data.ruleImpacts.map((impact) => ({
+    ruleType: toFrontRuleType(impact.ruleType),
+    thresholdValue: Number(impact.thresholdValue),
+    violationCount: impact.violationCount,
+    totalLossAmount: Number(impact.totalLossAmount),
+  }));
 
-  const violationTrades: ViolationTrade[] = data.violationDetails.map((detail) => {
-    const d = new Date(detail.occurredAt);
-    return {
-      id: detail.violationDetailId,
-      coinSymbol: detail.coinSymbol,
-      date: `${d.getMonth() + 1}/${d.getDate()}`,
-      occurredAt: detail.occurredAt,
-      exchangeId: detail.exchangeId,
-      exchangeName: detail.exchangeName,
-      currency: detail.currency,
-      violatedRules: detail.violatedRules.map((rule) => ({
-        ruleType: toFrontRuleType(rule.ruleType),
-        lossAmount: Number(rule.lossAmount),
-        lossAmountKrw: Number(rule.lossAmountKrw),
-        unrealizedLossAmountKrw: Number(rule.unrealizedLossAmountKrw),
-        realizations: (rule.realizations ?? []).map((realization) => ({
-          realizedOn: realization.realizedOn,
-          lossAmountKrw: Number(realization.lossAmountKrw),
-        })),
+  const violationTrades: ViolationTrade[] = data.violationDetails.map((detail) => ({
+    id: detail.violationDetailId,
+    coinSymbol: detail.coinSymbol,
+    occurredAt: detail.occurredAt,
+    exchangeId: detail.exchangeId,
+    exchangeName: EXCHANGES.find(({ id }) => id === detail.exchangeId)?.name ?? detail.exchangeName,
+    currency: detail.currency,
+    violatedRules: detail.violatedRules.map((rule) => ({
+      ruleType: toFrontRuleType(rule.ruleType),
+      lossAmount: Number(rule.lossAmount),
+      lossAmountKrw: Number(rule.lossAmountKrw),
+      unrealizedLossAmountKrw: Number(rule.unrealizedLossAmountKrw),
+      realizations: (rule.realizations ?? []).map((realization) => ({
+        realizedOn: realization.realizedOn,
+        lossAmountKrw: Number(realization.lossAmountKrw),
       })),
-      totalLossAmount: Number(detail.totalLossAmount),
-      totalLossAmountKrw: Number(detail.totalLossAmountKrw),
-    };
-  });
+    })),
+    totalLossAmount: Number(detail.totalLossAmount),
+    totalLossAmountKrw: Number(detail.totalLossAmountKrw),
+  }));
 
-  return { summary, ruleToggles, violationTrades };
+  return { isAggregated: data.analysisStart !== null, summary, rules, violationTrades };
 }
 
 export async function getRegretChart(
@@ -182,26 +156,20 @@ export async function getRegretChart(
 
   // 서버가 주는 총 일수는 첫 스냅샷과 마지막 스냅샷의 날짜 차이다. 스냅샷이 빠진 날이 있으면
   // 개수와 달라지므로, 라벨 간격을 정하는 기준은 서버 값을 그대로 쓴다.
-  const totalDays = data.totalDays;
-
   const snapshots: AssetSnapshot[] = data.assetHistory.map((item) => ({
-    date: formatDateLabel(item.snapshotDate, totalDays),
-    fullDate: item.snapshotDate,
+    date: item.snapshotDate,
     actual: Number(item.actualAsset),
     ruleFollowed: Number(item.ruleFollowedAsset),
   }));
 
   const btcHoldValues = data.assetHistory.map((item) => Number(item.btcHoldAsset));
 
-  const markers: ViolationMarker[] = (data.violationMarkers ?? []).map((m) => ({
-    date: formatDateLabel(m.snapshotDate, totalDays),
-    value: Number(m.assetValue),
-  }));
+  const violationDates = (data.violationMarkers ?? []).map((marker) => marker.snapshotDate);
 
   const emergencyCharges: EmergencyCharge[] = (data.emergencyCharges ?? []).map((charge) => ({
     chargedDate: charge.chargedDate,
     amount: Number(charge.amount),
   }));
 
-  return { snapshots, btcHoldValues, markers, totalDays, emergencyCharges };
+  return { snapshots, btcHoldValues, violationDates, emergencyCharges };
 }

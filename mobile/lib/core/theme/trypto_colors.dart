@@ -32,6 +32,7 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     required this.highlightEdge,
     required this.highlightSoft,
     required this.highlightBorder,
+    required this.marker,
     required this.coinBlue,
     required this.onCoinBlue,
     required this.coinBlueEdge,
@@ -49,6 +50,10 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     required this.brandEdge,
     required this.switchOff,
     required this.switchOffEdge,
+    required this.switchMuted,
+    required this.switchMutedEdge,
+    required this.lineActual,
+    required this.lineFollowed,
     required this.positive,
     required this.positiveSoft,
     required this.negative,
@@ -87,6 +92,7 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     highlightEdge: Color(0xFFDD9E0F),
     highlightSoft: Color(0xFFFFF5D6),
     highlightBorder: Color(0xFFFBDD8A),
+    marker: Color(0xFFFFCB38),
     coinBlue: Color(0xFF4C8DF0),
     onCoinBlue: Color(0xFFFFFFFF),
     coinBlueEdge: Color(0xFF2E65BC),
@@ -104,6 +110,10 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     brandEdge: Color(0xFF5930B4),
     switchOff: Color(0xFFB9ACD8),
     switchOffEdge: Color(0xFFA192C6),
+    switchMuted: Color(0xFF6F609C),
+    switchMutedEdge: Color(0xFF57497F),
+    lineActual: Color(0xFF7A4BE0),
+    lineFollowed: Color(0xFF129CA3),
     positive: Color(0xFF0A7A43),
     positiveSoft: Color(0xFFDDF6E8),
     negative: Color(0xFFC9283F),
@@ -147,6 +157,7 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     highlightEdge: Color(0xFFC98F10),
     highlightSoft: Color(0xFF42305F),
     highlightBorder: Color(0xFF8A6B3C),
+    marker: Color(0xFF6B4F9A),
     coinBlue: Color(0xFF4C8DF0),
     onCoinBlue: Color(0xFF071833),
     coinBlueEdge: Color(0xFF2E65BC),
@@ -164,6 +175,10 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
     brandEdge: Color(0xFF5B36B8),
     switchOff: Color(0xFF5A4A93),
     switchOffEdge: Color(0xFF45377A),
+    switchMuted: Color(0xFF9C8DCB),
+    switchMutedEdge: Color(0xFF7F6FB0),
+    lineActual: Color(0xFFA681FF),
+    lineFollowed: Color(0xFF2FD3DA),
     positive: Color(0xFF46DA92),
     positiveSoft: Color(0xFF17413F),
     negative: Color(0xFFFF8091),
@@ -223,6 +238,9 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
   final Color highlightSoft;
   final Color highlightBorder;
 
+  /// 제목 속 금액에 긋는 형광펜.
+  final Color marker;
+
   /// 코인 아이콘에만 쓰는 파랑과 분홍.
   final Color coinBlue;
   final Color onCoinBlue;
@@ -245,6 +263,14 @@ class TryptoColors extends ThemeExtension<TryptoColors> {
   final Color brandEdge;
   final Color switchOff;
   final Color switchOffEdge;
+
+  /// 나란히 놓인 다른 스위치와 성격이 다른 스위치를 켰을 때의 색.
+  final Color switchMuted;
+  final Color switchMutedEdge;
+
+  /// 복기 그래프의 실제 자산 선과 원칙을 지켰을 때의 선.
+  final Color lineActual;
+  final Color lineFollowed;
 
   /// 상승은 초록, 하락은 빨강이다. 한국 관행(빨강 상승·파랑 하락)이 아니라 국제 관행을 따른다.
   final Color positive;

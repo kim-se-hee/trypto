@@ -82,6 +82,8 @@ TextStyle _sans(
 
 TextStyle _display(double size, double height) => TextStyle(
   fontFamily: TryptoFonts.display,
+  // 제목 글꼴에는 빼기 기호(−)가 없다. 기기 글꼴 대신 본문 글꼴에서 가져온다.
+  fontFamilyFallback: const [TryptoFonts.sans],
   fontSize: size,
   height: height,
   fontWeight: FontWeight.w800,

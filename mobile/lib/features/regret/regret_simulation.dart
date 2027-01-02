@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../../core/constants/exchanges.dart';
+import '../../core/format/formatters.dart';
 import '../../core/format/server_time.dart';
 import '../../models/enums.dart';
 import '../../models/regret.dart';
@@ -25,23 +27,21 @@ List<double> simulationLine(
   List<ViolationDetail> violations, [
   List<EmergencyCharge> emergencyCharges = const [],
 ]) {
-  final occurredLosses =
-      [
-        for (final violation in violations)
-          (
-            date: ServerTime.kstDate(violation.occurredAt),
-            amount: _enabledLoss(violation, enabled),
-          ),
-      ]..sort((a, b) => a.date.compareTo(b.date));
+  final occurredLosses = [
+    for (final violation in violations)
+      (
+        date: ServerTime.kstDate(violation.occurredAt),
+        amount: _enabledLoss(violation, enabled),
+      ),
+  ]..sort((a, b) => a.date.compareTo(b.date));
 
-  final realizations =
-      [
-        for (final violation in violations)
-          for (final rule in violation.violatedRules)
-            if (enabled.contains(rule.ruleType))
-              for (final realized in rule.realizedPortions)
-                (date: realized.realizedOn, amount: realized.lossAmountKrw),
-      ]..sort((a, b) => a.date.compareTo(b.date));
+  final realizations = [
+    for (final violation in violations)
+      for (final rule in violation.violatedRules)
+        if (enabled.contains(rule.ruleType))
+          for (final realized in rule.realizedPortions)
+            (date: realized.realizedOn, amount: realized.lossAmountKrw),
+  ]..sort((a, b) => a.date.compareTo(b.date));
 
   final charges = [...emergencyCharges]
     ..sort((a, b) => a.chargedDate.compareTo(b.chargedDate));
@@ -117,8 +117,7 @@ double _nextMultiplier(
   );
 }
 
-/// BTC 홀드 벤치마크 수익률. 웹은 이 값을 `0%` 로 하드코딩해 두었다(사양서 §6.3.4).
-/// 스냅샷이 2개 미만이거나 시작 평가액이 0 이면 계산할 수 없다.
+/// BTC 만 들고 있었을 때의 수익률(퍼센트). 스냅샷이 2개 미만이거나 시작 평가액이 0 이면 계산할 수 없다.
 double? btcHoldProfitRate(List<AssetHistoryPoint> history) {
   if (history.length < 2) return null;
   final first = history.first.btcHoldAsset;
@@ -126,33 +125,8 @@ double? btcHoldProfitRate(List<AssetHistoryPoint> history) {
   return (history.last.btcHoldAsset / first - 1) * 100;
 }
 
-/// X축 라벨 간격(일). 기간이 길수록 성기게 찍는다(사양서 §6.4.2).
-int labelTickInterval(int totalDays) {
-  if (totalDays <= 14) return 1;
-  if (totalDays <= 60) return 7;
-  if (totalDays <= 180) return 14;
-  return 30;
-}
-
-/// 표시 중인 **모든 시리즈**의 min/max 에 `(max-min) × 0.1` 을 덧댄다. 범위가 0이면 패딩은 1이다.
-({double min, double max}) chartYRange(List<List<double>> series) {
-  var min = double.infinity;
-  var max = double.negativeInfinity;
-  for (final line in series) {
-    for (final value in line) {
-      min = math.min(min, value);
-      max = math.max(max, value);
-    }
-  }
-  if (min == double.infinity) return (min: 0, max: 1);
-
-  final range = max - min;
-  final padding = range == 0 ? 1.0 : range * 0.1;
-  return (min: min - padding, max: max + padding);
-}
-
-/// 위반 거래의 손익 축 필터. 위반 손실은 **양수가 손해**이므로 손실은 0 초과이고,
-/// **0 이하는 수익으로 분류된다** — 원칙을 어긴 쪽이 오히려 이득이었던 거래다.
+/// 위반 거래의 손익 필터. 위반 손실은 **양수가 손해**다. 화면에 0원으로 적히는 거래는 잃은 것이
+/// 아니므로 수익으로 센다.
 enum ViolationFilter {
   all('전체'),
   loss('손실'),
@@ -162,14 +136,17 @@ enum ViolationFilter {
 
   final String label;
 
-  bool matches(ViolationDetail violation) => switch (this) {
-    ViolationFilter.all => true,
-    ViolationFilter.loss => violation.totalLossAmount > 0,
-    ViolationFilter.profit => violation.totalLossAmount <= 0,
-  };
+  bool matches(ViolationDetail violation) {
+    final loss = roundToDisplay(violation.totalLossAmount, violation.currency);
+    return switch (this) {
+      ViolationFilter.all => true,
+      ViolationFilter.loss => loss > 0,
+      ViolationFilter.profit => loss <= 0,
+    };
+  }
 }
 
-/// 위반 거래의 거래소 축 필터. null 이면 전 거래소다. 손익 축과 조합해서 쓴다.
+/// 조건에 맞는 위반 거래를 최근 것부터 늘어놓는다. [exchangeId] 가 null 이면 모든 지갑이다.
 List<ViolationDetail> filterViolations(
   List<ViolationDetail> violations,
   ViolationFilter filter, {
@@ -179,17 +156,21 @@ List<ViolationDetail> filterViolations(
     if (filter.matches(violation) &&
         (exchangeId == null || violation.exchangeId == exchangeId))
       violation,
-];
+]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
 
-/// 라운드에서 위반이 실제로 일어난 거래소만 (ID, 이름) 으로 추린다. 서버 순서를 유지한다.
+/// 서버는 거래소 이름을 `UPBIT` 처럼 준다. 모르는 거래소면 받은 대로 적는다.
+String exchangeNameOf(ViolationDetail violation) =>
+    ExchangeIds.byId(violation.exchangeId)?.name ?? violation.exchangeName;
+
+/// 위반이 실제로 일어난 거래소만 (ID, 이름) 으로 추린다.
 List<({int id, String name})> violatedExchanges(
   List<ViolationDetail> violations,
 ) {
-  final names = <int, String>{};
-  for (final violation in violations) {
-    names.putIfAbsent(violation.exchangeId, () => violation.exchangeName);
-  }
+  final names = {
+    for (final violation in violations)
+      violation.exchangeId: exchangeNameOf(violation),
+  };
   return [
-    for (final entry in names.entries) (id: entry.key, name: entry.value),
+    for (final id in names.keys.toList()..sort()) (id: id, name: names[id]!),
   ];
 }
