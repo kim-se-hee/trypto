@@ -1,148 +1,126 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { RegretChart } from "@/components/regret/RegretChart";
 import { MeVsMe } from "@/components/regret/MeVsMe";
+import { RegretChart } from "@/components/regret/RegretChart";
+import { RegretHero } from "@/components/regret/RegretHero";
 import { ViolationTradeList } from "@/components/regret/ViolationTradeList";
-import { NoRoundNotice } from "@/components/round/NoRoundNotice";
-import { btcHoldProfitRate, computeSimulationLine } from "@/lib/types/regret";
-import type { RuleType } from "@/lib/types/round";
-import type { AssetSnapshot, EmergencyCharge, RegretSummary, ViolationMarker, RuleToggleItem, BenchmarkItem, ViolationTrade } from "@/lib/types/regret";
+import { NoticePanel } from "@/components/ui/notice-panel";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRound } from "@/contexts/RoundContext";
-import { getRegretReport, getRegretChart } from "@/lib/api/regret-api";
+import { useIsNarrow } from "@/hooks/useMediaQuery";
+import { useRegret, type Regret } from "@/hooks/useRegret";
+import { btcHoldProfitRate, computeSimulationLine } from "@/lib/types/regret";
+import type { RuleType } from "@/lib/types/round";
 
-/** 복기 리포트는 야간 배치로 생성된다. 배치 전에는 서버가 0으로 채운 빈 리포트를 준다. */
-const EMPTY_SUMMARY: RegretSummary = {
-  totalViolationLoss: 0,
-  actualAsset: 0,
-  ruleFollowedAsset: 0,
-  totalViolations: 0,
-};
+const NOTICE_CLASS = "md:pt-[76px] md:pb-[84px]";
 
 export function RegretPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { activeRound } = useRound();
+  const { regret, isLoading, retry } = useRegret(activeRound?.roundId ?? null, user?.userId ?? null);
 
-  const [enabledRules, setEnabledRules] = useState<Set<RuleType>>(
-    new Set(["STOP_LOSS", "TAKE_PROFIT", "NO_CHASE_BUY", "AVERAGING_LIMIT", "OVERTRADE_LIMIT"]),
-  );
-  const [btcHoldEnabled, setBtcHoldEnabled] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  // API 데이터 상태
-  const [summary, setSummary] = useState<RegretSummary>(EMPTY_SUMMARY);
-  const [snapshots, setSnapshots] = useState<AssetSnapshot[]>([]);
-  const [markers, setMarkers] = useState<ViolationMarker[]>([]);
-  const [btcHoldValues, setBtcHoldValues] = useState<number[]>([]);
-  const [totalDays, setTotalDays] = useState(0);
-  const [ruleToggles, setRuleToggles] = useState<RuleToggleItem[]>([]);
-  const [violationTrades, setViolationTrades] = useState<ViolationTrade[]>([]);
-  const [emergencyCharges, setEmergencyCharges] = useState<EmergencyCharge[]>([]);
-
-  const loadRegretData = useCallback(async () => {
-    if (!user || !activeRound) return;
-
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const [reportData, chartData] = await Promise.all([
-        getRegretReport(activeRound.roundId, user.userId),
-        getRegretChart(activeRound.roundId, user.userId),
-      ]);
-
-      setSummary(reportData.summary);
-      setRuleToggles(reportData.ruleToggles);
-      setViolationTrades(reportData.violationTrades);
-
-      setSnapshots(chartData.snapshots);
-      setBtcHoldValues(chartData.btcHoldValues);
-      setMarkers(chartData.markers);
-      setTotalDays(chartData.totalDays);
-      setEmergencyCharges(chartData.emergencyCharges);
-    } catch (error) {
-      console.error("Failed to load regret data", error);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
+  const renderContent = () => {
+    if (!activeRound) {
+      return (
+        <NoticePanel
+          title="진행 중인 라운드가 없습니다"
+          description="라운드를 시작하면 여기에서 복기할 수 있습니다."
+          actionLabel="새 라운드 시작"
+          onAction={() => navigate("/round/new")}
+          className={NOTICE_CLASS}
+        />
+      );
     }
-  }, [user, activeRound]);
+    if (isLoading) {
+      return (
+        <p className="py-20 text-center text-sm font-medium text-muted-foreground">투자 복기를 불러오는 중입니다.</p>
+      );
+    }
+    if (!regret) {
+      return (
+        <NoticePanel
+          title="투자 복기를 불러오지 못했습니다"
+          description="잠시 후 다시 시도해 주세요."
+          actionLabel="다시 시도"
+          onAction={retry}
+          className={NOTICE_CLASS}
+        />
+      );
+    }
+    if (!regret.report.isAggregated) {
+      return (
+        <NoticePanel
+          title="아직 복기할 기록이 없습니다"
+          description="투자 복기는 매일 밤 자정에 집계됩니다."
+          actionLabel="거래하러 가기"
+          onAction={() => navigate("/market")}
+          className={NOTICE_CLASS}
+        />
+      );
+    }
+    return <RegretContent key={activeRound.roundId} regret={regret} />;
+  };
 
-  useEffect(() => {
-    void loadRegretData();
-  }, [loadRegretData]);
-
-  const simulationLine = useMemo(
-    () => computeSimulationLine(snapshots, enabledRules, violationTrades, emergencyCharges),
-    [snapshots, enabledRules, violationTrades, emergencyCharges],
+  return (
+    <AppShell>
+      <main className="mx-auto flex max-w-[1320px] flex-col gap-3 px-3.5 pt-1 pb-4 md:gap-[18px] md:px-6 md:pt-[22px] md:pb-[30px]">
+        <h1 className="sr-only">투자 복기</h1>
+        {renderContent()}
+      </main>
+    </AppShell>
   );
+}
 
-  const benchmarks = useMemo<BenchmarkItem[]>(
-    () => [
-      { id: "btc-hold", label: "BTC만 홀드한 나", color: "#f7931a", profitRate: btcHoldProfitRate(btcHoldValues) },
-    ],
-    [btcHoldValues],
+function RegretContent({ regret: { report, chart } }: { regret: Regret }) {
+  const isNarrow = useIsNarrow();
+  const [disabledRules, setDisabledRules] = useState<ReadonlySet<RuleType>>(new Set());
+  const [btcHoldEnabled, setBtcHoldEnabled] = useState(true);
+
+  const enabledRules = useMemo(
+    () => new Set(report.rules.map(({ ruleType }) => ruleType).filter((ruleType) => !disabledRules.has(ruleType))),
+    [report.rules, disabledRules],
+  );
+  const ruleFollowed = useMemo(
+    () => computeSimulationLine(chart.snapshots, enabledRules, report.violationTrades, chart.emergencyCharges),
+    [chart.snapshots, chart.emergencyCharges, enabledRules, report.violationTrades],
   );
 
   const toggleRule = (ruleType: RuleType) => {
-    setEnabledRules((prev) => {
+    setDisabledRules((prev) => {
       const next = new Set(prev);
-      if (next.has(ruleType)) next.delete(ruleType);
-      else next.add(ruleType);
+      if (!next.delete(ruleType)) next.add(ruleType);
       return next;
     });
   };
 
   return (
-    <AppShell>
-
-      {/* Page header */}
-      <section className="animate-enter border-b border-border/40 pb-5 pt-6 sm:pb-6 sm:pt-8">
-        <div className="mx-auto max-w-6xl px-4">
-          <h1 className="font-display text-2xl tracking-tight sm:text-3xl">투자 복기</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground sm:mt-2">
-            규칙만 지켰으면 얼마를 벌었을까? · 라운드 전체 원화 기준
-          </p>
-        </div>
-      </section>
-
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">로딩 중...</p>
-        ) : !activeRound ? (
-          <NoRoundNotice description="진행 중인 라운드가 없어 복기할 내역이 없습니다." />
-        ) : loadFailed ? (
-          <p className="text-sm text-muted-foreground">복기 데이터를 불러올 수 없습니다.</p>
-        ) : (
-          <div className="space-y-6">
-            <RegretChart
-              summary={summary}
-              snapshots={snapshots}
-              markers={markers}
-              simulationLine={simulationLine}
-              btcHoldValues={btcHoldEnabled ? btcHoldValues : null}
-              hasEnabledRules={enabledRules.size > 0}
-              totalDays={totalDays}
-            />
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[380px_1fr]">
-              <MeVsMe
-                enabledRules={enabledRules}
-                btcHoldEnabled={btcHoldEnabled}
-                onToggleRule={toggleRule}
-                onToggleBtcHold={() => setBtcHoldEnabled((v) => !v)}
-                ruleToggles={ruleToggles}
-                benchmarks={benchmarks}
-              />
-              <ViolationTradeList trades={violationTrades} />
-            </div>
-          </div>
-        )}
-
-        <p className="mt-3 text-[11px] text-muted-foreground/60">
-          * 모의투자 데이터입니다. 규칙 준수 시 자산은 시뮬레이션 결과입니다.
-        </p>
-      </main>
-    </AppShell>
+    <>
+      <RegretHero summary={report.summary} compact={isNarrow} />
+      <RegretChart
+        snapshots={chart.snapshots}
+        ruleFollowed={enabledRules.size > 0 ? ruleFollowed : null}
+        // 비트코인 시세를 몰라 모두 0원이면 그리지 않는다.
+        btcHold={btcHoldEnabled && chart.btcHoldValues.some((value) => value > 0) ? chart.btcHoldValues : null}
+        violationDates={chart.violationDates}
+        compact={isNarrow}
+      />
+      <div className="grid gap-3 md:gap-[18px] min-[1241px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <MeVsMe
+          rules={report.rules}
+          enabledRules={enabledRules}
+          onToggleRule={toggleRule}
+          btcHoldRate={btcHoldProfitRate(chart.btcHoldValues)}
+          btcHoldEnabled={btcHoldEnabled}
+          onToggleBtcHold={() => setBtcHoldEnabled((prev) => !prev)}
+        />
+        <ViolationTradeList trades={report.violationTrades} compact={isNarrow} />
+      </div>
+      <p className="mx-1.5 text-xs leading-relaxed font-medium text-subtle-foreground md:text-[12.5px]">
+        모의투자 데이터입니다. 규칙 준수 시 자산은 시뮬레이션 결과입니다.{" "}
+        <span className="inline-block">바이낸스의 금액은 1달러를 1,400원으로 계산합니다.</span>
+      </p>
+    </>
   );
 }

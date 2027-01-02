@@ -1,381 +1,378 @@
-import { useState, useMemo, useCallback } from "react";
-import { EstimateNotice } from "@/components/regret/EstimateNotice";
+import { useState, type PointerEvent } from "react";
+import { useElementSize } from "@/hooks/useElementSize";
+import { formatCurrency, formatCurrencyCompact } from "@/lib/formatters";
+import { dateTicks, formatMonthDay, lostBand, spreadLabels, valueScale } from "@/lib/regret-chart";
+import type { AssetSnapshot } from "@/lib/types/regret";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatCurrencyCompact, formatCurrencyShort } from "@/lib/formatters";
-import { useIsMobile } from "@/hooks/useMediaQuery";
-import type { RegretSummary, AssetSnapshot, ViolationMarker } from "@/lib/types/regret";
-import { getTickInterval } from "@/lib/types/regret";
 
 interface RegretChartProps {
-  summary: RegretSummary;
   snapshots: AssetSnapshot[];
-  markers: ViolationMarker[];
-  simulationLine: number[];      // 활성 규칙 조합 시뮬레이션
-  btcHoldValues: number[] | null; // null이면 비활성
-  hasEnabledRules: boolean;
-  totalDays: number;
+  /** 원칙을 지켰을 때의 자산. 견주어 볼 원칙이 없으면 null */
+  ruleFollowed: number[] | null;
+  /** BTC 만 들고 있었을 때의 자산. 껐으면 null */
+  btcHold: number[] | null;
+  /** 원칙을 어긴 날. yyyy-MM-dd */
+  violationDates: string[];
+  /** 좁은 화면. 이름표를 선 끝에 붙이지 않고 그래프 아래에 늘어놓는다. */
+  compact?: boolean;
 }
 
-// SVG 는 viewBox 를 화면 폭에 맞춰 통째로 줄인다. 데스크톱 비율(700×280)을 좁은 화면에 그대로 쓰면
-// 높이가 납작해지고 축 글자도 같은 비율로 줄어 읽을 수 없다. 좁은 화면은 좌표계를 따로 쓴다.
-const DESKTOP_METRICS = {
-  w: 700,
-  h: 280,
-  pad: { top: 20, right: 20, bottom: 32, left: 60 },
-  fontSize: 10,
-} as const;
+const WIDE = { height: 390, left: 52, right: 138, bottom: 28, line: 3.5, dot: 8, dotRing: 3 };
+const NARROW = { height: 236, left: 46, right: 4, bottom: 26, line: 3, dot: 5, dotRing: 2 };
 
-const MOBILE_METRICS = {
-  w: 360,
-  h: 250,
-  pad: { top: 14, right: 10, bottom: 26, left: 42 },
-  fontSize: 8,
-} as const;
+const PILL_HEIGHT = 45;
+const PILL_GAP = 4;
+const PICKED_DATE_WIDTH = 46;
 
-/** 라운드 전체를 합친 그래프라 거래소 기축통화가 섞인다. 서버가 원화로 환산해 내려준다. */
-const CHART_CURRENCY = "KRW";
-
-/** 위반 손실은 양수가 손해다. 부호에 따라 같은 숫자라도 정반대의 이야기가 된다. */
-function describeViolationLoss(summary: RegretSummary): string {
-  if (summary.totalViolations === 0) return "원칙을 어긴 거래가 없습니다.";
-  const amount = formatCurrency(Math.abs(summary.totalViolationLoss), CHART_CURRENCY);
-  if (summary.totalViolationLoss > 0) return `원칙만 지켰다면 ${amount} 더 벌었습니다.`;
-  return `원칙을 어긴 게 오히려 ${amount} 이득이었습니다.`;
+interface Series {
+  label: string;
+  values: number[];
+  line: string;
+  pill: string;
+  dotted?: boolean;
 }
 
-export function RegretChart({
-  summary,
-  snapshots,
-  markers,
-  simulationLine,
-  btcHoldValues,
-  hasEnabledRules,
-  totalDays,
-}: RegretChartProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const isMobile = useIsMobile();
-  // 두 상수 중 하나를 가리키므로 참조가 그대로다. 아래 합성 결과가 매 렌더 다시 계산되지 않는다.
-  const { w: W, h: H, pad: PAD, fontSize: AXIS_FONT_SIZE } = isMobile ? MOBILE_METRICS : DESKTOP_METRICS;
-
-  const chartData = useMemo(() => {
-    if (snapshots.length < 2) return null;
-
-    const allValues = [
-      ...snapshots.map((s) => s.actual),
-      ...simulationLine,
-      ...(btcHoldValues ?? []),
-    ];
-    const minVal = Math.min(...allValues);
-    const maxVal = Math.max(...allValues);
-    const valPad = (maxVal - minVal) * 0.1 || 1;
-    const yMin = minVal - valPad;
-    const yMax = maxVal + valPad;
-
-    const plotW = W - PAD.left - PAD.right;
-    const plotH = H - PAD.top - PAD.bottom;
-    const n = snapshots.length;
-
-    const getX = (i: number) => PAD.left + (i / (n - 1)) * plotW;
-    const getY = (val: number) => PAD.top + (1 - (val - yMin) / (yMax - yMin)) * plotH;
-
-    const toPath = (values: number[]) =>
-      values.map((v, i) => `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(v).toFixed(1)}`).join(" ");
-
-    const actualPath = toPath(snapshots.map((s) => s.actual));
-    const simPath = toPath(simulationLine);
-    const btcPath = btcHoldValues ? toPath(btcHoldValues) : null;
-
-    // Y축 눈금
-    // 눈금값은 반올림하지 않는다. USDT처럼 소수 단위 자산은 반올림하면 눈금이 서로 겹친다.
-    const yTicks = Array.from({ length: 5 }, (_, i) => {
-      const val = yMin + ((yMax - yMin) / 4) * i;
-      return { value: val, y: getY(val) };
-    });
-
-    // X축 라벨 — 시즌 기간에 따라 adaptive 간격. 좁은 화면은 폭이 절반이라 라벨도 절반만 세운다.
-    const tickInterval = getTickInterval(totalDays) * (isMobile ? 2 : 1);
-    const xLabels: { date: string; x: number }[] = [];
-    for (let i = 0; i < n; i += tickInterval) {
-      xLabels.push({ date: snapshots[i].date, x: getX(i) });
-    }
-    // 마지막 날짜가 빠지면 추가 (단, 직전 라벨과 너무 가까우면 생략)
-    const lastLabel = xLabels[xLabels.length - 1];
-    if (lastLabel?.date !== snapshots[n - 1].date && n - 1 - (xLabels.length - 1) * tickInterval > tickInterval / 2) {
-      xLabels.push({ date: snapshots[n - 1].date, x: getX(n - 1) });
-    }
-
-    // 위반 마커 — snapshot index 기준으로 매핑. 날짜당 하나이며 어긴 원칙은 구분하지 않는다.
-    const violatedIndexes = new Set<number>();
-    const markerPoints: { x: number; y: number }[] = [];
-    for (const m of markers) {
-      const idx = snapshots.findIndex((s) => s.date === m.date);
-      if (idx === -1) continue;
-      violatedIndexes.add(idx);
-      markerPoints.push({ x: getX(idx), y: getY(m.value) });
-    }
-
-    // 호버
-    const hoverPoints = snapshots.map((s, i) => ({
-      x: getX(i),
-      actualY: getY(s.actual),
-      simY: getY(simulationLine[i]),
-      btcY: btcHoldValues ? getY(btcHoldValues[i]) : null,
-      violated: violatedIndexes.has(i),
-    }));
-
-    return { actualPath, simPath, btcPath, yTicks, xLabels, markerPoints, hoverPoints };
-  }, [snapshots, markers, simulationLine, btcHoldValues, totalDays, isMobile, W, H, PAD]);
-
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent<SVGSVGElement>) => {
-      if (!chartData) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const mouseX = ((e.clientX - rect.left) / rect.width) * W;
-      let closest = 0;
-      let minDist = Infinity;
-      chartData.hoverPoints.forEach((pt, i) => {
-        const d = Math.abs(pt.x - mouseX);
-        if (d < minDist) { minDist = d; closest = i; }
-      });
-      setHoveredIndex(closest);
-    },
-    [chartData, W],
-  );
+/** 실제 자산과 원칙을 지켰을 때의 자산을 겹쳐 그린다. 둘 사이가 어겨서 잃은 돈이다. */
+export function RegretChart({ snapshots, ruleFollowed, btcHold, violationDates, compact = false }: RegretChartProps) {
+  const hasLine = snapshots.length >= 2;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 sm:p-6">
-      {/* 상단 요약 */}
-      <div className="mb-5">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          위반 손실
-          <EstimateNotice />
+    <section
+      aria-label="자산 그래프"
+      className="panel min-w-0 px-[18px] pt-[22px] pb-4 md:pt-[26px] md:pr-6 md:pb-5 md:pl-7"
+    >
+      {hasLine ? (
+        <Chart
+          snapshots={snapshots}
+          ruleFollowed={ruleFollowed}
+          btcHold={btcHold}
+          violationDates={violationDates}
+          compact={compact}
+        />
+      ) : (
+        <p className="grid h-[200px] place-items-center text-center text-sm font-medium text-muted-foreground md:h-[300px] md:text-[15px]">
+          그래프는 이틀 치 기록이 모이면 그려집니다.
         </p>
-        <p className={cn(
-          "mt-1 font-mono text-2xl font-bold tabular-nums sm:text-3xl",
-          summary.totalViolationLoss > 0 ? "text-negative" : "text-positive",
-        )}>
-          {summary.totalViolationLoss < 0 ? "-" : ""}
-          {formatCurrency(Math.abs(summary.totalViolationLoss), CHART_CURRENCY)}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">{describeViolationLoss(summary)}</p>
-      </div>
-
-      {/* 3-stat 카드 — 좁은 화면에서는 자릿수를 다 세우면 칸을 넘친다. 억·만 단위로 줄여 적는다. */}
-      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="rounded-xl bg-secondary/50 px-2.5 py-2.5 sm:px-3 sm:py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">실제 자산</p>
-          <p className="mt-1 font-mono text-sm font-bold tabular-nums sm:text-base">
-            <span className="sm:hidden">{formatCurrencyShort(summary.actualAsset, CHART_CURRENCY)}</span>
-            <span className="hidden sm:inline">{formatCurrencyCompact(summary.actualAsset, CHART_CURRENCY)}</span>
-          </p>
-        </div>
-        <div className="rounded-xl bg-secondary/50 px-2.5 py-2.5 sm:px-3 sm:py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">규칙 준수 시</p>
-          <p className={cn(
-            "mt-1 font-mono text-sm font-bold tabular-nums sm:text-base",
-            summary.ruleFollowedAsset > summary.actualAsset ? "text-positive" : "",
-          )}>
-            <span className="sm:hidden">{formatCurrencyShort(summary.ruleFollowedAsset, CHART_CURRENCY)}</span>
-            <span className="hidden sm:inline">{formatCurrencyCompact(summary.ruleFollowedAsset, CHART_CURRENCY)}</span>
-          </p>
-        </div>
-        <div className="rounded-xl bg-secondary/50 px-2.5 py-2.5 sm:px-3 sm:py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">위반</p>
-          <p className="mt-1 font-mono text-base font-bold tabular-nums sm:text-lg">
-            {summary.totalViolations}<span className="text-sm font-bold">건</span>
-          </p>
-        </div>
-      </div>
-
-      {/* 차트 — 자산 추이가 아직 없으면 빈 축만 그린다 */}
-      {!chartData && (
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
-          {Array.from({ length: 5 }, (_, i) => {
-            const y = PAD.top + ((H - PAD.top - PAD.bottom) / 4) * i;
-            return (
-              <line
-                key={i}
-                x1={PAD.left} y1={y}
-                x2={W - PAD.right} y2={y}
-                stroke="var(--border)" strokeWidth={0.5} strokeDasharray="4 3"
-              />
-            );
-          })}
-          <text
-            x={W / 2} y={H / 2}
-            textAnchor="middle" dominantBaseline="middle"
-            fill="var(--muted-foreground)" fontSize={AXIS_FONT_SIZE + 2} fontFamily="inherit"
-          >
-            아직 집계된 자산 추이가 없습니다
-          </text>
-        </svg>
       )}
+    </section>
+  );
+}
 
-      {chartData && (
-        <div className="relative">
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            className="w-full"
-            onMouseMove={handleMouseMove}
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            {/* Y축 그리드 */}
-            {chartData.yTicks.map((tick, i) => (
-              <g key={i}>
+function Chart({
+  snapshots,
+  ruleFollowed,
+  btcHold,
+  violationDates,
+  compact,
+}: RegretChartProps & { compact: boolean }) {
+  const { ref, size } = useElementSize();
+  const [picked, setPicked] = useState<number | null>(null);
+
+  const frame = compact ? NARROW : WIDE;
+  const plotWidth = Math.max(0, size.width - frame.left - frame.right);
+  const plotHeight = frame.height - frame.bottom;
+  const last = snapshots.length - 1;
+
+  const actual = snapshots.map((snapshot) => snapshot.actual);
+  const series: Series[] = [
+    ...(ruleFollowed
+      ? [
+          {
+            label: "규칙 준수 시",
+            values: ruleFollowed,
+            line: "text-line-followed",
+            pill: "bg-primary text-primary-foreground",
+          },
+        ]
+      : []),
+    { label: "실제", values: actual, line: "text-line-actual", pill: "bg-brand text-brand-foreground" },
+    ...(btcHold
+      ? [
+          {
+            label: "BTC 홀드",
+            values: btcHold,
+            line: "text-subtle-foreground",
+            pill: "bg-muted text-muted-foreground",
+            dotted: true,
+          },
+        ]
+      : []),
+  ];
+
+  const scale = valueScale(series.map(({ values }) => values));
+  const x = (index: number) => frame.left + (index / last) * plotWidth;
+  const y = (value: number) => ((scale.max - value) / (scale.max - scale.min)) * plotHeight;
+  const path = (values: number[]) => values.map((value, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(value)}`).join("");
+
+  const band = ruleFollowed ? lostBand(actual, ruleFollowed) : [];
+  const bandPath = [
+    ...band.map(({ index, top }) => `${x(index)} ${y(top)}`),
+    ...[...band].reverse().map(({ index, bottom }) => `${x(index)} ${y(bottom)}`),
+  ].join("L");
+
+  const violated = new Set(violationDates);
+
+  const pick = (event: PointerEvent<HTMLDivElement>) => {
+    const left = event.clientX - event.currentTarget.getBoundingClientRect().left - frame.left;
+    setPicked(Math.min(last, Math.max(0, Math.round((left / plotWidth) * last))));
+  };
+
+  // 손가락은 떼도 고른 날이 남는다. 마우스는 그래프를 벗어나면 마지막 날로 돌아간다.
+  const clear = (event: PointerEvent) => {
+    if (event.pointerType === "mouse") setPicked(null);
+  };
+
+  const shownIndex = Math.min(picked ?? last, last);
+  const shownDate = snapshots[shownIndex].date;
+  const summary = series.map(({ label, values }) => `${label} ${formatCurrency(values[last], "KRW")}`).join(", ");
+
+  return (
+    <>
+      <div
+        ref={ref}
+        role="img"
+        aria-label={`${formatMonthDay(snapshots[0].date)}부터 ${formatMonthDay(snapshots[last].date)}까지의 자산. 마지막 날 ${summary}`}
+        className="relative touch-pan-y select-none"
+        style={{ height: frame.height }}
+        onPointerDown={pick}
+        onPointerMove={pick}
+        onPointerLeave={clear}
+      >
+        {plotWidth > 0 && (
+          <>
+            <svg width={size.width} height={frame.height} className="absolute inset-0 overflow-visible" fill="none">
+              {scale.ticks.map(({ value }) => (
                 <line
-                  x1={PAD.left} y1={tick.y}
-                  x2={W - PAD.right} y2={tick.y}
-                  stroke="var(--border)" strokeWidth={0.5} strokeDasharray="4 3"
+                  key={value}
+                  x1={frame.left}
+                  x2={frame.left + plotWidth}
+                  y1={y(value)}
+                  y2={y(value)}
+                  className="stroke-divider"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  strokeDasharray="1 7"
                 />
-                <text
-                  x={PAD.left - 8} y={tick.y + 1}
-                  textAnchor="end" dominantBaseline="middle"
-                  fill="var(--muted-foreground)" fontSize={AXIS_FONT_SIZE} fontFamily="inherit"
-                >
-                  {formatCurrencyShort(tick.value, CHART_CURRENCY)}
-                </text>
-              </g>
-            ))}
-
-            {/* X축 라벨 */}
-            {chartData.xLabels.map((l) => (
-              <text
-                key={l.date} x={l.x} y={H - 6}
-                textAnchor="middle" fill="var(--muted-foreground)" fontSize={AXIS_FONT_SIZE} fontFamily="inherit"
-              >
-                {l.date}
-              </text>
-            ))}
-
-            {/* BTC 벤치마크 */}
-            {chartData.btcPath && (
-              <path
-                d={chartData.btcPath}
-                fill="none" stroke="#f7931a" strokeWidth={1.5}
-                strokeLinecap="round" opacity={0.5}
-              />
-            )}
-
-            {/* 시뮬레이션 라인 (점선) — 규칙 1개 이상 활성일 때만 */}
-            {hasEnabledRules && (
-              <path
-                d={chartData.simPath}
-                fill="none" stroke="var(--negative)" strokeWidth={1.8}
-                strokeDasharray="6 4" strokeLinecap="round"
-              />
-            )}
-
-            {/* 실제 라인 */}
-            <path
-              d={chartData.actualPath}
-              fill="none" stroke="var(--primary)" strokeWidth={2.2}
-              strokeLinecap="round" strokeLinejoin="round"
+              ))}
+              {band.length > 0 && <path d={`M${bandPath}Z`} className="fill-highlight/45 dark:fill-highlight/60" />}
+              {picked !== null && (
+                <line
+                  x1={x(shownIndex)}
+                  x2={x(shownIndex)}
+                  y1={0}
+                  y2={plotHeight}
+                  className="stroke-subtle-foreground/50"
+                  strokeWidth={1.5}
+                />
+              )}
+              {[...series]
+                .sort((a, b) => Number(b.dotted ?? false) - Number(a.dotted ?? false))
+                .map(({ label, values, line, dotted }) => (
+                  <path
+                    key={label}
+                    d={path(values)}
+                    className={cn("stroke-current", line)}
+                    strokeWidth={dotted ? 2 : frame.line}
+                    strokeDasharray={dotted ? "1 6" : undefined}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+              {snapshots.map(
+                ({ date, actual: value }, index) =>
+                  violated.has(date) && (
+                    <circle
+                      key={date}
+                      cx={x(index)}
+                      cy={y(value)}
+                      r={frame.dot}
+                      className="fill-negative stroke-card"
+                      strokeWidth={frame.dotRing}
+                    />
+                  ),
+              )}
+            </svg>
+            <AxisLabels
+              ticks={scale.ticks.map(({ value, label }) => ({ label, top: y(value) }))}
+              dates={dateTicks(snapshots.length, compact)
+                // 고른 날의 날짜표 밑에 깔리는 날짜는 적지 않는다.
+                .filter((index) => !compact || picked === null || Math.abs(x(index) - x(shownIndex)) > PICKED_DATE_WIDTH)
+                .map((index) => ({
+                  index,
+                  label: formatMonthDay(snapshots[index].date),
+                  left: x(index),
+                  align: index === 0 ? "start" : compact && index === last ? "end" : "center",
+                }))}
             />
-
-            {/* 위반 마커 — 작은 점 */}
-            {chartData.markerPoints.map((pt, i) => (
-              <circle
-                key={i}
-                cx={pt.x} cy={pt.y} r={3}
-                fill="var(--negative)"
-                stroke="var(--card)" strokeWidth={1.5}
-              />
-            ))}
-
-            {/* 호버 */}
-            {hoveredIndex !== null && chartData.hoverPoints[hoveredIndex] && (
-              <g>
-                <line
-                  x1={chartData.hoverPoints[hoveredIndex].x} y1={PAD.top}
-                  x2={chartData.hoverPoints[hoveredIndex].x} y2={H - PAD.bottom}
-                  stroke="var(--muted-foreground)" strokeWidth={0.5} strokeDasharray="3 2" opacity={0.5}
-                />
-                <circle
-                  cx={chartData.hoverPoints[hoveredIndex].x}
-                  cy={chartData.hoverPoints[hoveredIndex].actualY}
-                  r={4} fill="var(--primary)" stroke="var(--card)" strokeWidth={2}
-                />
-                {hasEnabledRules && (
-                  <circle
-                    cx={chartData.hoverPoints[hoveredIndex].x}
-                    cy={chartData.hoverPoints[hoveredIndex].simY}
-                    r={4} fill="var(--negative)" stroke="var(--card)" strokeWidth={2}
-                  />
+            {compact
+              ? picked !== null && (
+                  <span
+                    className="pointer-events-none absolute bottom-0 rounded-[9px] bg-accent px-2 py-0.5 text-[11.5px] leading-normal font-bold text-accent-foreground"
+                    style={{ left: Math.min(x(shownIndex), size.width - 22), translate: "-50% 3px" }}
+                  >
+                    {formatMonthDay(shownDate)}
+                  </span>
+                )
+              : (
+                  <>
+                    <EndPills series={series} y={y} left={frame.left + plotWidth + 20} limit={plotHeight} />
+                    {picked !== null && (
+                      <Tooltip
+                        date={shownDate}
+                        series={series}
+                        index={shownIndex}
+                        isViolated={violated.has(shownDate)}
+                        left={x(shownIndex)}
+                        flipped={shownIndex > last / 2}
+                      />
+                    )}
+                  </>
                 )}
-                {chartData.hoverPoints[hoveredIndex].btcY !== null && (
-                  <circle
-                    cx={chartData.hoverPoints[hoveredIndex].x}
-                    cy={chartData.hoverPoints[hoveredIndex].btcY!}
-                    r={4} fill="#f7931a" stroke="var(--card)" strokeWidth={2}
-                  />
-                )}
-              </g>
-            )}
-          </svg>
-
-          {/* 툴팁 */}
-          {hoveredIndex !== null && snapshots[hoveredIndex] && (() => {
-            const pct = (chartData.hoverPoints[hoveredIndex].x / W) * 100;
-            const nearRight = pct > 75;
-            return (
-              <div
-                className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-xl border border-popover-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-dialog"
-                style={{
-                  left: `${pct}%`,
-                  transform: nearRight ? "translateX(-100%)" : "translateX(0%)",
-                }}
-              >
-                <p className="mb-1 font-semibold">{snapshots[hoveredIndex].fullDate}</p>
-                <p>
-                  <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary" />
-                  실제: {formatCurrencyShort(snapshots[hoveredIndex].actual, CHART_CURRENCY)}
-                </p>
-                {hasEnabledRules && (
-                  <p>
-                    <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-negative" />
-                    시뮬레이션: {formatCurrencyShort(simulationLine[hoveredIndex], CHART_CURRENCY)}
-                  </p>
-                )}
-                {btcHoldValues && (
-                  <p>
-                    <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "#f7931a" }} />
-                    BTC 홀드: {formatCurrencyShort(btcHoldValues[hoveredIndex], CHART_CURRENCY)}
-                  </p>
-                )}
-                {chartData.hoverPoints[hoveredIndex].violated && (
-                  <p className="mt-1 border-t border-divider pt-1 font-semibold text-negative">
-                    규칙 위반
-                  </p>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* 범례 */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 rounded-full bg-primary" />
-          <span>실제</span>
-        </div>
-        {hasEnabledRules && (
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block h-[3px] w-4 border-b-2 border-dashed border-negative" />
-            <span>규칙 준수 시뮬레이션</span>
-          </div>
+          </>
         )}
-        {btcHoldValues && (
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-4 rounded-full" style={{ backgroundColor: "#f7931a", opacity: 0.5 }} />
-            <span>BTC 홀드</span>
-          </div>
-        )}
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-negative" />
-          <span>위반 지점</span>
-        </div>
       </div>
+      {compact && (
+        <dl className="mt-3.5 mb-3 grid gap-[7px] border-b border-divider pb-3">
+          {series.map(({ label, values, line, dotted }) => (
+            <div key={label} className="flex items-center justify-between gap-2.5">
+              <dt className="flex items-center gap-[9px] text-[13.5px] font-medium text-muted-foreground">
+                <LineSample className={line} dotted={dotted} />
+                {label}
+              </dt>
+              <dd className="text-[14.5px] font-bold whitespace-nowrap">{formatCurrency(values[shownIndex], "KRW")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] font-medium text-muted-foreground md:mt-3.5 md:gap-x-[18px] md:text-[13.5px]">
+        <li className="flex items-center gap-[7px]">
+          <span className="size-[11px] rounded-full bg-negative" />
+          원칙을 어긴 날
+        </li>
+        {ruleFollowed && (
+          <li className="flex items-center gap-[7px]">
+            <span className="h-3 w-[22px] rounded-[5px] bg-highlight" />
+            어겨서 잃은 돈
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+interface AxisLabelsProps {
+  ticks: { label: string; top: number }[];
+  dates: { index: number; label: string; left: number; align: "start" | "center" | "end" }[];
+}
+
+const ALIGN = { start: "0 0", center: "-50% 0", end: "-100% 0" };
+
+function AxisLabels({ ticks, dates }: AxisLabelsProps) {
+  return (
+    <div className="pointer-events-none text-[11.5px] leading-[18px] font-medium text-subtle-foreground md:text-xs md:leading-[18px]">
+      {ticks.map(({ label, top }) => (
+        <span key={label} className="absolute left-0 whitespace-nowrap" style={{ top, translate: "0 -50%" }}>
+          {label}
+        </span>
+      ))}
+      {dates.map(({ index, label, left, align }) => (
+        <span key={index} className="absolute bottom-0 whitespace-nowrap" style={{ left, translate: ALIGN[align] }}>
+          {label}
+        </span>
+      ))}
     </div>
+  );
+}
+
+interface EndPillsProps {
+  series: Series[];
+  y: (value: number) => number;
+  left: number;
+  limit: number;
+}
+
+/** 선이 끝나는 자리 옆에 이름과 마지막 금액을 붙인다. */
+function EndPills({ series, y, left, limit }: EndPillsProps) {
+  const ends = series
+    .map((item) => ({ ...item, value: item.values[item.values.length - 1] }))
+    .sort((a, b) => b.value - a.value);
+  // 지켰을 때와 실제는 거의 붙어서 끝날 때가 많다. 위쪽 것은 올리고 아래쪽 것은 내려 둘 사이를 벌린다.
+  const [upper, lower] = ends.filter(({ dotted }) => !dotted);
+  const shift = (label: string) => {
+    if (!lower) return 0;
+    if (label === upper.label) return -0.38;
+    return label === lower.label ? 0.54 : 0;
+  };
+  const placed = spreadLabels(
+    ends.map(({ label, value }) => y(value) + shift(label) * PILL_HEIGHT),
+    PILL_HEIGHT + PILL_GAP,
+    limit - PILL_HEIGHT / 2,
+  );
+
+  return ends.map(({ label, value, pill }, index) => (
+    <div
+      key={label}
+      className={cn(
+        "pointer-events-none absolute -translate-y-1/2 rounded-[13px] px-[11px] pt-[5px] pb-1.5 leading-[1.3] whitespace-nowrap",
+        pill,
+      )}
+      style={{ left, top: placed[index] }}
+    >
+      <span className="block text-xs leading-[1.3] font-semibold">{label}</span>
+      <span className="block text-sm leading-[1.3] font-bold">
+        {formatCurrencyCompact(value, "KRW")}
+      </span>
+    </div>
+  ));
+}
+
+interface TooltipProps {
+  date: string;
+  series: Series[];
+  index: number;
+  isViolated: boolean;
+  left: number;
+  /** 오른쪽 절반에서는 마우스 왼쪽에 띄워 그래프 밖으로 나가지 않게 한다. */
+  flipped: boolean;
+}
+
+function Tooltip({ date, series, index, isViolated, left, flipped }: TooltipProps) {
+  return (
+    <div
+      className="pointer-events-none absolute top-1 z-10 rounded-[17px] border border-border bg-popover px-4 pt-3 pb-3.5 text-popover-foreground shadow-dialog"
+      style={{ left, translate: flipped ? "calc(-100% - 16px) 0" : "16px 0" }}
+    >
+      <p className="text-[13px] leading-normal font-bold">{date.replaceAll("-", ".")}</p>
+      <dl className="mt-1.5 grid gap-1">
+        {series.map(({ label, values, line, dotted }) => (
+          <div key={label} className="flex items-center justify-between gap-5">
+            <dt className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
+              <LineSample className={line} dotted={dotted} />
+              {label}
+            </dt>
+            <dd className="text-sm font-bold whitespace-nowrap">{formatCurrency(values[index], "KRW")}</dd>
+          </div>
+        ))}
+      </dl>
+      {isViolated && (
+        <p className="mt-1.5 text-[13px] leading-normal font-semibold text-negative">원칙을 어긴 날</p>
+      )}
+    </div>
+  );
+}
+
+function LineSample({ className, dotted = false }: { className: string; dotted?: boolean }) {
+  return (
+    <svg width={18} height={4} aria-hidden className={cn("shrink-0 stroke-current", className)}>
+      <line
+        x1={2}
+        x2={16}
+        y1={2}
+        y2={2}
+        strokeWidth={dotted ? 2.5 : 3.5}
+        strokeLinecap="round"
+        strokeDasharray={dotted ? "0.5 5" : undefined}
+      />
+    </svg>
   );
 }

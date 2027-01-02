@@ -3,8 +3,8 @@ import type { RuleType } from "./round";
 // ── 타입 정의 ──────────────────────────────────────────
 
 export interface AssetSnapshot {
-  date: string;       // 표시용 라벨
-  fullDate: string;   // yyyy-MM-dd (hover 상세용)
+  /** yyyy-MM-dd */
+  date: string;
   actual: number;
   ruleFollowed: number; // 전체 규칙 준수
 }
@@ -18,26 +18,14 @@ export interface RegretSummary {
   totalViolations: number;
 }
 
-export interface RuleToggleItem {
+/** 라운드에 설정한 원칙 하나와 그 원칙을 어긴 결과. */
+export interface RuleImpact {
   ruleType: RuleType;
-  label: string;
-  color: string;
   thresholdValue: number;
-  thresholdUnit: string;
   violationCount: number;
   /** 이 원칙만 지켰다면 자산에 남았을 금액 (원화). */
   totalLossAmount: number;
 }
-
-export interface BenchmarkItem {
-  id: string;
-  label: string;
-  color: string;
-  /** 벤치마크 수익률(%). 계산 근거가 부족하면 null 이며, 이때는 수치를 표시하지 않는다. */
-  profitRate: number | null;
-}
-
-export type ViolationEmotion = "FOMO" | "감이 좋아서" | "복수 매매";
 
 /** 매도로 확정된 위반 손실 한 조각. 실현일 이후로는 금액이 아니라 배수로 곡선에 반영된다. */
 export interface Realization {
@@ -69,14 +57,12 @@ export interface EmergencyCharge {
 export interface ViolationTrade {
   id: number;
   coinSymbol: string;
-  date: string;
-  /** yyyy-MM-dd 로 잘라 그래프 날짜와 맞춘다. 표시용 date 는 연도가 없어 쓸 수 없다. */
+  /** yyyy-MM-ddTHH:mm:ss. 앞의 날짜만 잘라 그래프 날짜와 맞춘다. */
   occurredAt: string;
   exchangeId: number;
   exchangeName: string;
   /** 발생 거래소의 기축통화 (KRW/USDT). 목록은 이 통화로 금액을 보여준다. */
   currency: string;
-  emotion?: ViolationEmotion;
   violatedRules: ViolatedRule[];
   totalLossAmount: number;
   totalLossAmountKrw: number;
@@ -88,12 +74,7 @@ export type ViolationFilter = "ALL" | "LOSS" | "PROFIT";
 /** 거래소 축. "ALL" 이면 전 거래소, 그 외에는 거래소 ID 다. */
 export type ExchangeFilter = "ALL" | number;
 
-export interface ViolationMarker {
-  date: string;
-  value: number;
-}
-
-// ── RuleType → 한국어/색상 매핑 ──────────────────────────
+// ── RuleType → 한국어 매핑 ──────────────────────────
 
 export const RULE_LABELS: Record<RuleType, string> = {
   STOP_LOSS: "손절",
@@ -103,12 +84,13 @@ export const RULE_LABELS: Record<RuleType, string> = {
   OVERTRADE_LIMIT: "과매매 제한",
 };
 
-export const RULE_COLORS: Record<RuleType, string> = {
-  STOP_LOSS: "#ED4B9E",
-  TAKE_PROFIT: "#31D0AA",
-  NO_CHASE_BUY: "#FFB237",
-  AVERAGING_LIMIT: "#e84142",
-  OVERTRADE_LIMIT: "#1FC7D4",
+/** 그 원칙을 어떻게 몇 번 어겼는지. */
+export const RULE_VIOLATIONS: Record<RuleType, (threshold: number, count: number) => string> = {
+  STOP_LOSS: (threshold, count) => `손실 ${threshold}%에 팔지 않은 코인 ${count}번`,
+  TAKE_PROFIT: (threshold, count) => `수익 ${threshold}%에 팔지 않은 코인 ${count}번`,
+  NO_CHASE_BUY: (threshold, count) => `하루 ${threshold}% 이상 오른 코인 매수 ${count}번`,
+  AVERAGING_LIMIT: (threshold, count) => `코인마다 ${threshold}회를 넘긴 물타기 ${count}번`,
+  OVERTRADE_LIMIT: (threshold, count) => `하루 ${threshold}회를 넘긴 주문 ${count}번`,
 };
 
 /**
@@ -126,7 +108,7 @@ export const RULE_COLORS: Record<RuleType, string> = {
  */
 export function computeSimulationLine(
   snapshots: AssetSnapshot[],
-  enabledRules: Set<RuleType>,
+  enabledRules: ReadonlySet<RuleType>,
   violationTrades: ViolationTrade[],
   emergencyCharges: EmergencyCharge[] = [],
 ): number[] {
@@ -162,19 +144,19 @@ export function computeSimulationLine(
 
   return snapshots.map((snapshot) => {
     // 그래프 시작일 이전에 발생한 위반과 실현도 첫 점에서 한꺼번에 반영된다.
-    while (nextLoss < occurredLosses.length && occurredLosses[nextLoss].date <= snapshot.fullDate) {
+    while (nextLoss < occurredLosses.length && occurredLosses[nextLoss].date <= snapshot.date) {
       occurred += occurredLosses[nextLoss].amount;
       nextLoss += 1;
     }
 
     let realizedToday = 0;
-    while (nextRealization < realizations.length && realizations[nextRealization].date <= snapshot.fullDate) {
+    while (nextRealization < realizations.length && realizations[nextRealization].date <= snapshot.date) {
       realizedToday += realizations[nextRealization].amount;
       nextRealization += 1;
     }
 
     let chargedToday = 0;
-    while (nextCharge < charges.length && charges[nextCharge].chargedDate <= snapshot.fullDate) {
+    while (nextCharge < charges.length && charges[nextCharge].chargedDate <= snapshot.date) {
       chargedToday += charges[nextCharge].amount;
       nextCharge += 1;
     }
@@ -195,22 +177,6 @@ function nextMultiplier(
 ): number {
   if (totalAsset <= 0 || (charged === 0 && realized === 0)) return multiplier;
   return Math.max(0, (multiplier * (totalAsset - charged + realized) + charged) / totalAsset);
-}
-
-// ── 감정 라벨 색상 ──────────────────────────────────────
-
-export const EMOTION_STYLES: Record<ViolationEmotion, { bg: string; text: string }> = {
-  FOMO: { bg: "bg-amber-500/15", text: "text-amber-600" },
-  "감이 좋아서": { bg: "bg-chart-2/15", text: "text-chart-2" },
-  "복수 매매": { bg: "bg-negative/15", text: "text-negative" },
-};
-
-/** 시즌 기간에 따른 x축 라벨 표시 간격 (일 수) */
-export function getTickInterval(totalDays: number): number {
-  if (totalDays <= 14) return 1;
-  if (totalDays <= 60) return 7;
-  if (totalDays <= 180) return 14;
-  return 30;
 }
 
 /** BTC 홀드 벤치마크 수익률(%). 평가액이 2개 미만이거나 시작 평가액이 0 이면 계산할 수 없다. */
