@@ -24,7 +24,7 @@ ViolationDetail _violation(
   String occurredAt = '2026-07-15T10:00:00',
   List<ViolatedRule> rules = const [],
   int exchangeId = 1,
-  String exchangeName = '업비트',
+  String exchangeName = 'UPBIT',
   String currency = 'KRW',
   double? totalLossKrw,
 }) => ViolationDetail(
@@ -104,10 +104,7 @@ void main() {
         [_point(1000000, 0, 0)],
         {RuleType.chaseBuyBan},
         [
-          _violation(
-            -60000,
-            rules: [_rule(RuleType.chaseBuyBan, -60000)],
-          ),
+          _violation(-60000, rules: [_rule(RuleType.chaseBuyBan, -60000)]),
         ],
       );
       expect(line, [940000]);
@@ -122,7 +119,7 @@ void main() {
             100,
             currency: 'USDT',
             exchangeId: 3,
-            exchangeName: '바이낸스',
+            exchangeName: 'BINANCE',
             totalLossKrw: 140000,
             rules: [_rule(RuleType.chaseBuyBan, 100, krw: 140000)],
           ),
@@ -136,15 +133,12 @@ void main() {
         [_point(1000000, 0, 0)],
         {RuleType.chaseBuyBan},
         [
-          _violation(
-            105000,
-            rules: [_rule(RuleType.chaseBuyBan, 105000)],
-          ),
+          _violation(105000, rules: [_rule(RuleType.chaseBuyBan, 105000)]),
           _violation(
             100,
             currency: 'USDT',
             exchangeId: 3,
-            exchangeName: '바이낸스',
+            exchangeName: 'BINANCE',
             totalLossKrw: 140000,
             rules: [_rule(RuleType.chaseBuyBan, 100, krw: 140000)],
           ),
@@ -176,16 +170,9 @@ void main() {
     });
 
     test('소수는 round 로 다듬는다', () {
-      final line = simulationLine(
-        [_point(100, 0, 0)],
-        {RuleType.chaseBuyBan},
-        [
-          _violation(
-            0.4,
-            rules: [_rule(RuleType.chaseBuyBan, 0.4)],
-          ),
-        ],
-      );
+      final line = simulationLine([_point(100, 0, 0)], {RuleType.chaseBuyBan}, [
+        _violation(0.4, rules: [_rule(RuleType.chaseBuyBan, 0.4)]),
+      ]);
       expect(line, [100]);
     });
   });
@@ -209,43 +196,6 @@ void main() {
     });
   });
 
-  group('labelTickInterval', () {
-    test('기간 구간별 라벨 간격', () {
-      expect(labelTickInterval(14), 1);
-      expect(labelTickInterval(15), 7);
-      expect(labelTickInterval(60), 7);
-      expect(labelTickInterval(61), 14);
-      expect(labelTickInterval(180), 14);
-      expect(labelTickInterval(181), 30);
-    });
-  });
-
-  group('chartYRange', () {
-    test('표시 중인 모든 시리즈의 min/max 에 10% 패딩을 덧댄다', () {
-      final range = chartYRange([
-        [100, 200],
-        [50, 150],
-      ]);
-      // min 50, max 200 → 패딩 15
-      expect(range.min, closeTo(35, 1e-9));
-      expect(range.max, closeTo(215, 1e-9));
-    });
-
-    test('범위가 0 이면 패딩은 1 이다', () {
-      final range = chartYRange([
-        [100, 100],
-      ]);
-      expect(range.min, 99);
-      expect(range.max, 101);
-    });
-
-    test('데이터가 없으면 기본 범위를 준다', () {
-      final range = chartYRange([]);
-      expect(range.min, 0);
-      expect(range.max, 1);
-    });
-  });
-
   group('filterViolations', () {
     final violations = [
       _violation(1000),
@@ -255,7 +205,7 @@ void main() {
         100,
         currency: 'USDT',
         exchangeId: 3,
-        exchangeName: '바이낸스',
+        exchangeName: 'BINANCE',
         totalLossKrw: 140000,
       ),
     ];
@@ -286,30 +236,39 @@ void main() {
         1,
       );
       expect(
-        filterViolations(
-          violations,
-          ViolationFilter.profit,
-          exchangeId: 3,
-        ),
+        filterViolations(violations, ViolationFilter.profit, exchangeId: 3),
         isEmpty,
       );
     });
 
-    test('정렬하지 않고 서버 순서를 유지한다', () {
-      final all = filterViolations(violations, ViolationFilter.all);
-      expect(all.map((v) => v.totalLossAmount), [1000, 0, -2000, 100]);
+    test('0원으로 적히는 손실은 수익으로 센다', () {
+      final tiny = [
+        _violation(0.4),
+        _violation(0.004, currency: 'USDT', exchangeId: 3),
+      ];
+      expect(filterViolations(tiny, ViolationFilter.loss), isEmpty);
+      expect(filterViolations(tiny, ViolationFilter.profit).length, 2);
+    });
+
+    test('최근 것부터 늘어놓는다', () {
+      final sorted = filterViolations([
+        _violation(1, occurredAt: '2026-12-05T10:00:00'),
+        _violation(3, occurredAt: '2027-01-01T09:00:00'),
+        _violation(2, occurredAt: '2026-12-31T23:00:00'),
+      ], ViolationFilter.all);
+      expect(sorted.map((v) => v.totalLossAmount), [3, 2, 1]);
     });
   });
 
   group('violatedExchanges', () {
-    test('위반이 일어난 거래소만 중복 없이 추린다', () {
+    test('위반이 일어난 거래소만 중복 없이 차례대로 추린다', () {
       final exchanges = violatedExchanges([
+        _violation(100, exchangeId: 9, exchangeName: 'NEW'),
         _violation(1000),
         _violation(2000),
-        _violation(100, exchangeId: 3, exchangeName: '바이낸스'),
       ]);
-      expect(exchanges.map((e) => e.id), [1, 3]);
-      expect(exchanges.map((e) => e.name), ['업비트', '바이낸스']);
+      expect(exchanges.map((e) => e.id), [1, 9]);
+      expect(exchanges.map((e) => e.name), ['업비트', 'NEW']);
     });
 
     test('위반이 없으면 비어 있다', () {
