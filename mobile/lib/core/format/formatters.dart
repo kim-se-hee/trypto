@@ -204,11 +204,14 @@ String formatVolume(double volume, String baseCurrency) {
 /// 변동률. 입력은 비율이다(0.0234 = 2.34%).
 String formatChangeRate(double rate) => formatProfitPercent(rate * 100);
 
+/// 화면에 적히는 자리까지 반올림한 퍼센트. 0.00% 로 적히는 값에 부호나 색이 붙지 않게 먼저 다듬는다.
+double roundPercent(double percent) =>
+    double.parse(percent.toStringAsFixed(2));
+
 /// 수익률. **입력은 퍼센트 값 그 자체다**(12.34 → `+12.34%`). 티커 [formatChangeRate] 의 입력이
 /// 비율(0.0234)인 것과 단위가 다르다(사양서 §1.8-5). 랭킹·복기가 이 함수를 쓴다.
-/// 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
 String formatProfitPercent(double percent) {
-  final shown = double.parse(percent.toStringAsFixed(2));
+  final shown = roundPercent(percent);
   return withSign(shown, '${shown.abs().toStringAsFixed(2)}%');
 }
 

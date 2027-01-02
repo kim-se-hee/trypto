@@ -53,11 +53,7 @@ class AssetSummaryCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                ProfitBadge(
-                  value: summary.profitRate,
-                  text: formatChangeRate(summary.profitRate),
-                  fontSize: 13.5,
-                ),
+                ProfitBadge(rate: summary.profitRate, fontSize: 13.5),
               ],
             ),
             const SizedBox(height: 14),

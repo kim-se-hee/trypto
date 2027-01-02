@@ -221,10 +221,7 @@ class CoinNumbers extends StatelessWidget {
           CoinColumns.change,
           unpriced
               ? blank
-              : ProfitBadge(
-                  value: changeRate,
-                  text: formatChangeRate(changeRate),
-                ),
+              : ProfitBadge(rate: changeRate),
         ),
         cell(
           CoinColumns.volume,

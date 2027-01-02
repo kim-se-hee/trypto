@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../format/formatters.dart';
 import '../theme/trypto_colors.dart';
 import 'numeric_text.dart';
 
@@ -62,40 +63,39 @@ class TryptoBadge extends StatelessWidget {
   }
 }
 
-/// 등락률·수익률 배지. 양수는 초록, 음수는 빨강, 0 은 색을 입히지 않은 회색이다.
+/// 등락률·수익률 배지. 양수는 초록, 음수는 빨강, 0.00% 로 적히는 값은 회색이다.
 class ProfitBadge extends StatelessWidget {
   const ProfitBadge({
     super.key,
-    required this.value,
-    required this.text,
+    required this.rate,
     this.showTrendIcon = false,
     this.fontSize = 12.5,
   });
 
-  /// 색과 부호 판정에만 쓴다. 표시 문자열은 [text] 가 이미 포맷된 값이다.
-  final num value;
-  final String text;
+  /// 비율(0.0234 = 2.34%)
+  final double rate;
   final bool showTrendIcon;
   final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tryptoColors;
+    final shown = roundPercent(rate * 100);
 
-    final (Color fg, Color bg) = switch (value) {
+    final (Color fg, Color bg) = switch (shown) {
       > 0 => (colors.positive, colors.positiveSoft),
       < 0 => (colors.negative, colors.negativeSoft),
       _ => (colors.mutedForeground, colors.muted),
     };
 
     return TryptoBadge(
-      label: text,
+      label: formatChangeRate(rate),
       foreground: fg,
       background: bg,
       numeric: true,
       fontSize: fontSize,
-      icon: showTrendIcon && value != 0
-          ? (value > 0 ? Icons.arrow_drop_up : Icons.arrow_drop_down)
+      icon: showTrendIcon && shown != 0
+          ? (shown > 0 ? Icons.arrow_drop_up : Icons.arrow_drop_down)
           : null,
     );
   }

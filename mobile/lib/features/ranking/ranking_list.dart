@@ -264,8 +264,7 @@ class ProfitRateText extends StatelessWidget {
     style: TryptoText.numeric(
       size: size,
       weight: FontWeight.w700,
-      // 0.00% 로 적히는 값에는 색을 입히지 않는다.
-      color: context.profitColor(double.parse(percent.toStringAsFixed(2))),
+      color: context.profitColor(roundPercent(percent)),
     ),
   );
 }

@@ -131,10 +131,14 @@ export function formatChangeRate(rate: number): string {
   return formatProfitPercent(rate * 100);
 }
 
+/** 화면에 적히는 자리까지 반올림한 퍼센트. 0.00% 로 적히는 값에 부호나 색이 붙지 않게 먼저 다듬는다. */
+export function roundPercent(percent: number): number {
+  return Number(percent.toFixed(2));
+}
+
 /** 수익률. 등락률과 달리 퍼센트 값 그대로 받는다. 12.34 → +12.34% */
 export function formatProfitPercent(percent: number): string {
-  // 반올림해서 0.00% 가 되는 값에는 부호를 붙이지 않는다.
-  const shown = Number(percent.toFixed(2));
+  const shown = roundPercent(percent);
   return withSign(shown, `${Math.abs(shown).toFixed(2)}%`);
 }
 

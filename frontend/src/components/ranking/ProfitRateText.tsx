@@ -1,4 +1,4 @@
-import { formatProfitPercent } from "@/lib/formatters";
+import { formatProfitPercent, roundPercent } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 interface ProfitRateTextProps {
@@ -9,7 +9,7 @@ interface ProfitRateTextProps {
 
 /** 올랐으면 초록, 내렸으면 빨강으로 적는 수익률. */
 export function ProfitRateText({ percent, className }: ProfitRateTextProps) {
-  const shown = Number(percent.toFixed(2));
+  const shown = roundPercent(percent);
 
   return (
     <span className={cn(shown > 0 && "text-positive", shown < 0 && "text-negative", className)}>

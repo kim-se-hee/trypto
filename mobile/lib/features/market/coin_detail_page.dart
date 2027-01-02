@@ -488,11 +488,7 @@ class _Quote extends StatelessWidget {
         if (price > 0)
           Row(
             children: [
-              ProfitBadge(
-                value: changeRate,
-                text: formatChangeRate(changeRate),
-                fontSize: 13.5,
-              ),
+              ProfitBadge(rate: changeRate, fontSize: 13.5),
               const SizedBox(width: 8),
               if (change != 0)
                 Flexible(

@@ -206,11 +206,7 @@ class _HoldingRow extends StatelessWidget {
                 width: _rateWidth(context),
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: ProfitBadge(
-                    value: holding.profitRate,
-                    text: formatChangeRate(holding.profitRate),
-                    fontSize: 13,
-                  ),
+                  child: ProfitBadge(rate: holding.profitRate, fontSize: 13),
                 ),
               ),
             ],
