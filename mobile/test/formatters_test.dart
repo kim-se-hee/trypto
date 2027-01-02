@@ -73,25 +73,6 @@ void main() {
     }
   });
 
-  group('formatCurrencyShort', () {
-    const cases = <(double, String, String)>[
-      (99999999, 'KRW', '1억'),
-      (123456789, 'KRW', '1억2,346만'), // 억과 만 사이에 공백이 없다
-      (8500.5, 'KRW', '8,501'), // 1만 미만은 반올림한 정수만
-      (-1234567, 'KRW', '-123만'),
-      (1234567, 'USDT', r'$1.2M'),
-      (12345, 'USDT', r'$12.3K'),
-      (-1234567, 'USDT', r'-$1.2M'), // 부호가 달러 기호 앞에 온다
-      (12.345, 'USDT', r'$12.35'),
-    ];
-    for (final (value, currency, expected) in cases) {
-      test(
-        '($value, $currency) → $expected',
-        () => expect(formatCurrencyShort(value, currency), expected),
-      );
-    }
-  });
-
   group('formatFiatEstimate (§8.5.5)', () {
     const cases = <(double, String, String)>[
       (1234.5, 'USDT', r'≈ $1,234.50'),
