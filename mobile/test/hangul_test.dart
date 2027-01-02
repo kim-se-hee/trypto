@@ -36,6 +36,13 @@ void main() {
     });
   });
 
+  test('withDirection 은 받침에 맞춰 로 와 으로 를 고른다', () {
+    expect(withDirection('업비트'), '업비트로');
+    expect(withDirection('빗썸'), '빗썸으로');
+    expect(withDirection('바이낸스'), '바이낸스로');
+    expect(withDirection('지갑 서울'), '지갑 서울로');
+  });
+
   group('isChosungQuery', () {
     const cases = <(String, bool)>[
       ('ㅂㅌ', true),

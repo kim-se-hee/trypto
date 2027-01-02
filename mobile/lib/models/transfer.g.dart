@@ -40,6 +40,7 @@ TransferHistoryItem _$TransferHistoryItemFromJson(Map<String, dynamic> json) =>
         json['type'],
         unknownValue: TransferType.unknown,
       ),
+      counterpartWalletId: (json['counterpartWalletId'] as num).toInt(),
       coinId: (json['coinId'] as num).toInt(),
       coinSymbol: json['coinSymbol'] as String,
       amount: (json['amount'] as num).toDouble(),

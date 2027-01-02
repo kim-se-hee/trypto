@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../json/decimal_x.dart';
+
 /// 웹 `frontend/src/lib/formatters.ts` 의 이식본(사양서 §8.5). 모든 화면은 이 파일의 함수만 쓴다.
 ///
 /// 로케일을 `en_US` 로 못 박는다. 여기 쓰는 패턴은 전부 숫자와 구분자뿐이라 ko-KR 과 출력이
@@ -109,6 +111,22 @@ String formatQuantity(double quantity) {
   if (quantity >= 1000) return _fix2.format(quantity);
   if (quantity >= 1) return _fix4.format(quantity);
   return _f4to8.format(quantity);
+}
+
+/// 코인 수량에서 끝에 붙는 0 을 뺀 것. 14.5 · 0.0612 · 1,850
+String formatQuantityTrimmed(double quantity) => _upto8.format(quantity);
+
+/// 목록의 좁은 칸에 적는 코인 수량. 수가 커질수록 소수를 줄이고, 실제보다 많아 보이지 않게
+/// 내림한다. 12,345,678 · 1,850.25 · 14.5
+String formatQuantityShort(double quantity) {
+  final digits = quantity >= 1000000
+      ? 0
+      : quantity >= 1000
+      ? 2
+      : quantity >= 1
+      ? 4
+      : 8;
+  return _upto8.format(quantity.dec.floor(scale: digits).toDouble());
 }
 
 /// 가격. **통화 기호를 붙이지 않는다**. §8.5.7

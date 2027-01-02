@@ -121,6 +121,21 @@ void main() {
     }
   });
 
+  test('formatQuantityTrimmed 는 끝에 붙는 0 을 뺀다', () {
+    expect(formatQuantityTrimmed(14.5), '14.5');
+    expect(formatQuantityTrimmed(0.0612), '0.0612');
+    expect(formatQuantityTrimmed(1850), '1,850');
+    expect(formatQuantityTrimmed(0.00000001), '0.00000001');
+  });
+
+  test('formatQuantityShort 는 큰 수일수록 소수를 줄이고 내림한다', () {
+    expect(formatQuantityShort(12345678.9), '12,345,678');
+    expect(formatQuantityShort(1850.259), '1,850.25');
+    expect(formatQuantityShort(14.5), '14.5');
+    expect(formatQuantityShort(1.99999), '1.9999');
+    expect(formatQuantityShort(0.12345678), '0.12345678');
+  });
+
   group('formatPrice (§8.5.7)', () {
     const cases = <(double, String, String)>[
       (84500000, 'KRW', '84,500,000'),

@@ -1,32 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/api/api_exception.dart';
 import '../../core/constants/exchanges.dart';
-import '../../core/format/formatters.dart';
 import '../../core/router/guard.dart';
-import '../../core/theme/theme.dart';
-import '../../core/theme/trypto_colors.dart';
-import '../../core/widgets/app_snackbar.dart';
-import '../../core/widgets/async_view.dart';
-import '../../core/widgets/empty_view.dart';
-import '../../core/widgets/exchange_segment.dart';
-import '../../core/widgets/mypage_button.dart';
-import '../../core/widgets/theme_toggle.dart';
-import '../../core/widgets/no_round_notice.dart';
-import '../../core/widgets/numeric_text.dart';
+import '../../core/widgets/notice_card.dart';
+import '../../models/cursor_page.dart';
+import '../../models/enums.dart';
 import '../../models/round.dart';
-import '../market/coin_search_field.dart';
-import '../round/round_controller.dart';
-import 'asset_detail_sheet.dart';
-import 'transfer_history_page.dart';
-import 'transfer_wizard/transfer_draft.dart';
+import '../round/round_wallet_view.dart';
+import 'transfer_history.dart';
+import 'transfer_history_card.dart';
+import 'wallet_asset_list.dart';
 import 'wallet_assets.dart';
+import 'wallet_summary_card.dart';
+import 'withdraw_sheet.dart';
 
-const double _kAssetRowHeight = 72;
+/// 이체 내역의 끝이 이만큼 남으면 다음 내역을 미리 받는다.
+const double _loadMoreExtent = 400;
 
-/// 지갑 자산 목록과 송금. 선택 거래소는 라우트 쿼리(`/wallet?exchange=upbit`)에 둔다.
+/// 라운드의 지갑마다 총 자산, 자산 목록, 이체 내역을 보여 준다. 코인을 누르면 출금 창이 올라온다.
 class WalletPage extends ConsumerStatefulWidget {
   const WalletPage({super.key});
 
@@ -34,499 +27,168 @@ class WalletPage extends ConsumerStatefulWidget {
   ConsumerState<WalletPage> createState() => _WalletPageState();
 }
 
-class _WalletPageState extends ConsumerState<WalletPage> {
-  final TextEditingController _search = TextEditingController();
+class _WalletPageState extends ConsumerState<WalletPage> with RoundWalletView {
+  /// 거래소를 옮겨도 숨긴 채로 둔다.
+  bool _isAmountVisible = true;
+  TransferType _filter = TransferType.all;
 
-  String _query = '';
-  bool _hideSmall = false;
-  bool _hidden = false;
-  WalletSort _sort = const WalletSort();
+  /// 출금 창이 열려 있는 코인. 빠르게 두 번 눌러도 창이 하나만 뜨게 하는 데도 쓴다.
+  int? _openCoinId;
+
+  WalletKey _keyOf(RoundWallet wallet) =>
+      (exchangeId: wallet.exchangeId, walletId: wallet.walletId);
 
   @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
+  Set<String> heldSymbols(RoundWallet wallet) =>
+      ref
+          .read(walletSnapshotProvider(_keyOf(wallet)))
+          .valueOrNull
+          ?.heldSymbols ??
+      const {};
+
+  @override
+  void refetch(RoundWallet wallet) {
+    final snapshot = walletSnapshotProvider(_keyOf(wallet));
+    final history = transferHistoryProvider((
+      walletId: wallet.walletId,
+      filter: _filter,
+    ));
+    // 처음 보는 거래소면 이미 받는 중이다. 두 번 받지 않는다.
+    if (!ref.read(snapshot).isLoading) ref.invalidate(snapshot);
+    if (!ref.read(history).isLoading) ref.invalidate(history);
   }
 
-  void _switchExchange(Exchange exchange) {
-    _search.clear();
-    setState(() => _query = '');
-    context.go('${Routes.wallet}?exchange=${exchange.key}');
-  }
-
-  /// 거래소 탭은 이 라운드가 실제로 만든 지갑만 보여준다(웹 WalletPage.tsx:40-53).
-  /// 표에 없는 거래소(서버가 새 거래소를 추가한 경우)는 그릴 이름이 없어 건너뛴다.
-  List<Exchange> _exchangeTabs(ActiveRound? round) => [
-    if (round != null)
-      for (final wallet in round.wallets)
-        if (ExchangeIds.byId(wallet.exchangeId) case final exchange?) exchange,
-  ];
-
-  /// 쿼리의 `exchange` 가 지갑 목록에 없으면 첫 지갑 거래소로 떨어뜨린다. 지갑이 하나도
-  /// 없을 때만 전역 기본값(업비트)을 쓴다.
-  Exchange _selectedExchange(List<Exchange> tabs, String? key) {
-    for (final exchange in tabs) {
-      if (exchange.key == key) return exchange;
-    }
-    return tabs.isNotEmpty ? tabs.first : ExchangeIds.byKey(key);
-  }
-
-  /// 도착 후보 = 이 라운드의 지갑 중 현재 거래소를 뺀 전부(사양서 §5.2.6).
-  /// 그 코인을 취급하지 않는 거래소도 목록에 남기고 `listed: false` 로 표시한다.
-  List<TransferDestination> _destinations(
-    ActiveRound round,
-    Exchange current,
-    Map<int, Set<int>> listed,
-    int? coinId,
-  ) {
-    return [
-      for (final wallet in round.wallets)
-        if (wallet.exchangeId != current.id)
-          if (ExchangeIds.byId(wallet.exchangeId) case final exchange?)
-            TransferDestination(
-              walletId: wallet.walletId,
-              exchange: exchange,
-              listed:
-                  coinId != null &&
-                  (listed[wallet.exchangeId]?.contains(coinId) ?? false),
-            ),
-    ];
-  }
-
-  Future<void> _openAsset(
+  Future<void> _openWithdrawSheet(
+    RoundWalletSelection selection,
     WalletAsset asset,
-    WalletSnapshot snapshot,
-    Exchange exchange,
-    int walletId,
-    ActiveRound round,
-    Map<int, Set<int>> listed,
   ) async {
-    final outcome = await showAssetDetailSheet(
+    if (_openCoinId != null) return;
+    setState(() => _openCoinId = asset.coinId);
+
+    final key = _keyOf(selection.wallet);
+    await showWithdrawSheet(
       context,
+      round: selection.round,
+      from: key,
       asset: asset,
-      exchange: exchange,
-      walletId: walletId,
-      destinations: _destinations(round, exchange, listed, asset.coinId),
-      transfers: snapshot.recentTransfers,
-    );
-    if (outcome == null || !mounted) return;
-
-    // 출발·도착 두 지갑의 잔고가 모두 바뀐다. family 전체를 무효화해 다음 조회에서 새로 읽는다.
-    ref.invalidate(walletSnapshotProvider);
-    showAppSnackbar(
-      context,
-      '${formatQuantity(outcome.amount)} ${outcome.symbol} 출금 완료',
-    );
-  }
-
-  void _openHistory(int walletId, Exchange exchange) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        builder: (context) => TransferHistoryPage(
-          walletId: walletId,
-          exchangeName: exchange.name,
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final round = ref.watch(
-      roundControllerProvider.select((state) => state.activeRound),
-    );
-    final tabs = _exchangeTabs(round);
-    final exchange = _selectedExchange(
-      tabs,
-      GoRouterState.of(context).uri.queryParameters['exchange'],
-    );
-    // 도착 후보 판정에 쓸 거래소별 상장 목록. 출금을 누른 시점에 조회를 시작하면 후보가
-    // 전부 '미상장' 으로 보이므로 화면에 들어오면서 함께 받아 둔다.
-    final listed = ref.watch(listedCoinIdsProvider);
-    final walletId = round?.walletIdOf(exchange.id);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('입출금'),
-        actions: [
-          if (walletId != null)
-            IconButton(
-              icon: const Icon(LucideIcons.history),
-              tooltip: '입출금 내역',
-              onPressed: () => _openHistory(walletId, exchange),
-            ),
-          const ThemeToggle(),
-          const MypageButton(),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              TryptoSpacing.screen,
-              TryptoSpacing.md,
-              TryptoSpacing.screen,
-              TryptoSpacing.sm,
-            ),
-            child: Column(
-              children: [
-                if (tabs.isNotEmpty) ...[
-                  ExchangeSegment<int>(
-                    tone: SegmentTone.brand,
-                    items: [
-                      for (final item in tabs) SegmentItem(item.id, item.name),
-                    ],
-                    value: exchange.id,
-                    onChanged: (id) =>
-                        _switchExchange(ExchangeIds.byId(id) ?? exchange),
-                  ),
-                  const SizedBox(height: TryptoSpacing.sm),
-                ],
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '자산 관리 · 입금/출금 내역 확인',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: _body(exchange, round, walletId, listed)),
-        ],
-      ),
-    );
-  }
-
-  Widget _body(
-    Exchange exchange,
-    ActiveRound? round,
-    int? walletId,
-    Map<int, Set<int>> listed,
-  ) {
-    if (round == null) {
-      return const NoRoundNotice(message: '진행 중인 라운드가 없어 지갑이 비어 있습니다.');
-    }
-    if (walletId == null) {
-      return EmptyView(
-        icon: LucideIcons.wallet,
-        message: '${exchange.name} 지갑이 없습니다.',
-        description: '이 라운드에서 자금을 배정하지 않은 거래소입니다.',
-      );
-    }
-
-    final key = (exchangeId: exchange.id, walletId: walletId);
-    return AsyncView<WalletSnapshot>(
-      value: ref.watch(walletSnapshotProvider(key)),
-      onRetry: () => ref.invalidate(walletSnapshotProvider(key)),
-      builder: (snapshot) {
-        // 기준통화 행도 함께 정렬된다 — 큰 코인을 들고 있으면 첫 줄이 아닐 수 있다.
-        final assets = sortWalletAssets(
-          applyWalletFilter(
-            snapshot.assets,
-            query: _query,
-            hideSmall: _hideSmall,
-            baseCurrency: snapshot.baseCurrency,
-          ),
-          _sort,
-        );
-
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TryptoSpacing.screen,
-              ),
-              child: _SummaryCard(
-                snapshot: snapshot,
-                exchange: exchange,
-                hidden: _hidden,
-                onToggle: () => setState(() => _hidden = !_hidden),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TryptoSpacing.screen,
-                TryptoSpacing.md,
-                TryptoSpacing.screen,
-                TryptoSpacing.sm,
-              ),
-              child: Column(
-                children: [
-                  CoinSearchField(
-                    controller: _search,
-                    onChanged: (query) => setState(() => _query = query),
-                  ),
-                  const SizedBox(height: TryptoSpacing.sm),
-                  Row(
-                    children: [
-                      Text('보유 자산', style: Theme.of(context).textTheme.titleMedium),
-                      const Spacer(),
-                      FilterChip(
-                        label: const Text('소액 제외'),
-                        selected: _hideSmall,
-                        onSelected: (selected) =>
-                            setState(() => _hideSmall = selected),
-                      ),
-                      const SizedBox(width: TryptoSpacing.xs),
-                      _SortMenu(
-                        sort: _sort,
-                        onSort: (sortKey) =>
-                            setState(() => _sort = _sort.sortBy(sortKey)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => ref.refresh(walletSnapshotProvider(key).future),
-                child: assets.isEmpty
-                    ? ListView(
-                        children: const [
-                          SizedBox(height: 80),
-                          EmptyView(
-                            icon: LucideIcons.search,
-                            message: '조건에 맞는 자산이 없습니다.',
-                          ),
-                        ],
-                      )
-                    : ListView.builder(
-                        // 상장 코인 전량(600여 행)이 들어온다. 자식을 측정하지 않는다.
-                        itemExtent: _kAssetRowHeight,
-                        itemCount: assets.length,
-                        itemBuilder: (context, index) => _AssetRow(
-                          asset: assets[index],
-                          baseCurrency: snapshot.baseCurrency,
-                          onTap: () => _openAsset(
-                            assets[index],
-                            snapshot,
-                            exchange,
-                            walletId,
-                            round,
-                            listed,
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        );
+      onWithdrawn: (transfer, amount) {
+        if (!mounted) return;
+        ref
+            .read(walletSnapshotProvider(key).notifier)
+            .withdraw(transfer.coinId, amount);
+        ref
+            .read(
+              transferHistoryProvider((
+                walletId: key.walletId,
+                filter: _filter,
+              )).notifier,
+            )
+            .addWithdrawal(transfer);
       },
     );
+    if (mounted) setState(() => _openCoinId = null);
   }
-}
-
-/// 정렬 컨트롤. 마켓 목록의 `_ListControls` 와 같은 모양이다 — 같은 키를 다시 고르면 방향이
-/// 뒤집힌다.
-class _SortMenu extends StatelessWidget {
-  const _SortMenu({required this.sort, required this.onSort});
-
-  final WalletSort sort;
-  final ValueChanged<WalletSortKey> onSort;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final arrow = sort.descending
-        ? LucideIcons.arrowDown
-        : LucideIcons.arrowUp;
+  Widget build(BuildContext context) => RoundWalletScaffold(
+    title: '입출금',
+    route: Routes.wallet,
+    noRoundDescription: '라운드를 시작하면 거래소별 잔고가 여기에 나옵니다.',
+    selection: watchSelection(),
+    builder: _body,
+  );
 
-    return PopupMenuButton<WalletSortKey>(
-      tooltip: '정렬',
-      position: PopupMenuPosition.under,
-      onSelected: onSort,
-      itemBuilder: (context) => [
-        for (final key in WalletSortKey.values)
-          PopupMenuItem(
-            value: key,
-            child: Row(
-              children: [
-                Text(key.label),
-                const Spacer(),
-                if (sort.key == key)
-                  Icon(arrow, size: 14, color: context.tryptoColors.link),
-              ],
-            ),
-          ),
-      ],
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _body(RoundWalletSelection selection) {
+    final wallet = selection.wallet;
+    final snapshotProvider = walletSnapshotProvider(_keyOf(wallet));
+    final historyProvider = transferHistoryProvider((
+      walletId: wallet.walletId,
+      filter: _filter,
+    ));
+    final snapshot = ref.watch(snapshotProvider);
+    final history = ref.watch(historyProvider);
+    void loadMore() => ref.read(historyProvider.notifier).loadMore();
+
+    return snapshot.when(
+      // 실패한 뒤 다시 시도하면 불러오는 중이라고 알린다.
+      skipLoadingOnRefresh: !snapshot.hasError,
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => ListView(
+        padding: const EdgeInsets.only(top: 12),
         children: [
-          Text(sort.key.label, style: theme.textTheme.labelMedium),
-          Icon(arrow, size: 14),
+          NoticeCard(
+            title: '잔고를 불러오지 못했습니다',
+            description: error.asApiException.userMessage,
+            actionLabel: '다시 시도',
+            onAction: () => ref.invalidate(snapshotProvider),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.snapshot,
-    required this.exchange,
-    required this.hidden,
-    required this.onToggle,
-  });
-
-  final WalletSnapshot snapshot;
-  final Exchange exchange;
-  final bool hidden;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final base = snapshot.baseCurrency;
-    final baseAsset = snapshot.baseAsset;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(TryptoSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      data: (snapshot) => RefreshIndicator(
+        onRefresh: () {
+          ref.invalidate(historyProvider);
+          return ref.refresh(snapshotProvider.future);
+        },
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (notification) {
+            // 안쪽 자산 목록의 스크롤은 깊이가 0 이 아니다.
+            if (notification.depth == 0 &&
+                notification.metrics.extentAfter < _loadMoreExtent &&
+                history.valueOrNull?.more == LoadMoreStatus.idle) {
+              loadMore();
+            }
+            return false;
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) => ListView(
+              // 거래소를 옮기면 검색과 스크롤을 처음으로 돌린다.
+              key: ValueKey(wallet.walletId),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(top: 12, bottom: 16),
               children: [
-                Text(
-                  '${exchange.name} 총 자산',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                ValueListenableBuilder(
+                  valueListenable: livePrices,
+                  builder: (context, prices, _) => WalletSummaryCard(
+                    snapshot: snapshot.withPrices(prices),
+                    exchangeName: ExchangeIds.byId(wallet.exchangeId)!.name,
+                    isAmountVisible: _isAmountVisible,
+                    onToggleAmount: () =>
+                        setState(() => _isAmountVisible = !_isAmountVisible),
                   ),
                 ),
-                const Spacer(),
-                IconButton(
-                  icon: Icon(
-                    hidden ? LucideIcons.eyeOff : LucideIcons.eye,
-                    size: 16,
+                const SizedBox(height: 12),
+                ValueListenableBuilder(
+                  valueListenable: livePrices,
+                  builder: (context, prices, _) => WalletAssetList(
+                    snapshot: snapshot.withPrices(prices),
+                    openCoinId: _openCoinId,
+                    visibleRows: _visibleRows(constraints.maxHeight),
+                    onTap: (asset) => _openWithdrawSheet(selection, asset),
                   ),
-                  tooltip: hidden ? '잔액 표시' : '잔액 숨기기',
-                  onPressed: onToggle,
+                ),
+                const SizedBox(height: 12),
+                TransferHistoryCard(
+                  history: history,
+                  filter: _filter,
+                  walletNames: {
+                    for (final wallet in selection.round.wallets)
+                      if (ExchangeIds.byId(wallet.exchangeId)
+                          case final exchange?)
+                        wallet.walletId: exchange.name,
+                  },
+                  onFilter: (filter) => setState(() => _filter = filter),
+                  onRetry: () => ref.invalidate(historyProvider),
+                  onLoadMore: loadMore,
                 ),
               ],
             ),
-            const SizedBox(height: TryptoSpacing.xs),
-            // 코인 평가액은 상장 목록의 `price` 로 계산한다. 웹은 0 고정이라 이 숫자가 사실상
-            // 기준통화 잔고였다(사양서 R9-3).
-            NumericText(
-              hidden ? '••••••••' : formatCurrency(snapshot.totalValue, base),
-              size: 26,
-              weight: FontWeight.w700,
-            ),
-            const SizedBox(height: TryptoSpacing.sm),
-            Text(
-              hidden
-                  ? '보유 $base ••••••••'
-                  : '보유 $base ${formatCurrency(baseAsset.total, base)}',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (!hidden && baseAsset.locked > 0) ...[
-              const SizedBox(height: 2),
-              Text(
-                '(사용 가능 ${formatCurrency(baseAsset.available, base)} / '
-                '잠금 ${formatCurrency(baseAsset.locked, base)})',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AssetRow extends StatelessWidget {
-  const _AssetRow({
-    required this.asset,
-    required this.baseCurrency,
-    required this.onTap,
-  });
-
-  final WalletAsset asset;
-  final String baseCurrency;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // 잔고 0 인 코인은 흐리게 그린다. 알파는 색으로만 준다(계획서 §4.2.5-8).
-    final alpha = asset.hasBalance || asset.isBase ? 1.0 : 0.4;
-    final onSurface = theme.colorScheme.onSurface.withValues(alpha: alpha);
-    final muted = theme.colorScheme.onSurfaceVariant.withValues(alpha: alpha);
-    final quantity = asset.isBase
-        ? formatGrouped(asset.total)
-        : formatQuantity(asset.total);
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: TryptoSpacing.screen),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: context.tryptoColors.border),
           ),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    asset.symbol,
-                    style: TryptoText.symbol.copyWith(color: onSurface),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    asset.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                  ),
-                ],
-              ),
-            ),
-            if (asset.locked > 0) ...[
-              Icon(
-                LucideIcons.lock,
-                size: 12,
-                color: context.tryptoColors.warning,
-              ),
-              const SizedBox(width: TryptoSpacing.xs),
-            ],
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                NumericText(
-                  asset.hasBalance ? quantity : '—',
-                  size: 14,
-                  weight: FontWeight.w600,
-                  color: onSurface,
-                ),
-                const SizedBox(height: 2),
-                NumericText(
-                  asset.isBase || !asset.hasBalance
-                      ? ''
-                      : formatFiatEstimate(asset.totalValue, baseCurrency),
-                  size: 11,
-                  weight: FontWeight.w500,
-                  color: muted,
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
+
+  /// 목록 카드를 화면에 꽉 차게 올려도 아래 이체 내역의 머리가 보이도록 줄 수를 정한다.
+  double _visibleRows(double viewportHeight) =>
+      ((viewportHeight - 230) / 66).floor().clamp(3, 5) + .5;
 }
